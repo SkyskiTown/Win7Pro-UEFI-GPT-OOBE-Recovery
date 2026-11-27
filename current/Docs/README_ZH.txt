@@ -1,34 +1,46 @@
-﻿Windows 7 专业版 SP1 x64 | UltraISO 合盘方案（修正版）
-===================================================
+﻿Windows 7 Professional SP1 x64 | UltraISO + AIK 同盘自动审计部署
+========================================================
 
-重点修正：本方案不使用 oscdimg 制作 ISO。你直接使用 UltraISO 打开原版 Windows 7 ISO，加入文件后“另存为”新 ISO，再用 UltraISO 刻录 DVD DL。
+使用范围：单硬盘、UEFI/GPT、Windows 7 专业版 SP1 x64。
+版本状态：修复多处静态可确认的错误；未经 Windows 7 + TH67+ 实机端到端验证。正式覆盖重要数据之前必须先作外部整盘备份并验证恢复。
 
-一、AIK 与 WinRE 的分工
-Windows 7 自带 Winre.wim，一般在首次 OOBE 前的 C:\Windows\System32\Recovery\Winre.wim。
-Windows AIK 用于制作捕获专用 WinPE、提供 ImageX 等部署工具；它不是 Windows 7 原版 WinRE 的来源。
-目标电脑无需安装整个 AIK。制作电脑安装一次 AIK 用来生成 CapturePE.wim 即可。
-你要求的 AIK 完整目录仍会放在光盘的 AIK 子目录（是解包后的真实文件，不是 AIK.iso），但就系统恢复而言这部分是可选归档。
+一、组件分工
+Windows 7 提供 WinRE（Winre.wim）。Windows AIK 提供 WinPE 3.0、ImageX 等部署工具。
+使用 UltraISO 打开原版 Windows 7 ISO，手动合并准备好的文件目录，不使用 oscdimg 生成 ISO，也不在 DVD 中嵌套 AIK.iso。
+光盘根目录保留 Windows 7 原始文件、Autounattend.xml、Win7MergedDisc.tag；AIK 原版文件位于 AIK 目录，额外恢复脚本位于 sources\$OEM$ 中。
 
-二、UltraISO 制盘
-1. 在制作电脑上安装 Windows 7 AIK，另将 AIK 光盘的全部真实文件解压到 C:\Win7AIKSource，确保存在 StartCD.exe。
-2. 运行 Build\00_Prepare_Files_For_UltraISO.cmd，脚本只生成 C:\Win7UltraISO_Additions，不生成 ISO。
-3. 打开 UltraISO，菜单“文件 -> 打开”，选择原版可 UEFI 启动的 Windows 7 Professional SP1 x64 ISO。
-4. 把 C:\Win7UltraISO_Additions 里面的内容添加到当前打开的 ISO 对应位置：
-   Autounattend.xml              -> 光盘根目录
-   AIK\                         -> 光盘根目录 AIK\（存放完整 AIK 原始文件）
-   sources\$OEM$\...             -> 合并到原版 sources\$OEM$\...，不可替换原版 sources 文件夹
-   README_Factory.txt            -> 光盘根目录
-5. 菜单“文件 -> 另存为”，保存为新的 ISO。不要新建空白数据 ISO，也不要覆盖原版 ISO。
-6. 检查新 ISO 的 EFI 启动信息是否仍保留，以及容量是否小于当前 DVD DL 的实际可刻录容量。最好用虚拟机先验证 UEFI 光盘启动。
-7. 在 UltraISO 通过“工具 -> 刻录光盘映像”刻录新 ISO。
+二、制作电脑
+1. 安装 Windows 7 AIK，把原版 AIK 光盘真实文件全部解压到 C:\Win7AIKSource，确认有 StartCD.exe。
+2. 以管理员身份运行 Build\00_Prepare_Files_For_UltraISO.cmd，输出目录为 C:\Win7UltraISO_Additions。
+3. 执行 Build\01_Verify_Staging_For_UltraISO.cmd，确认准备目录包含必要文件。
+4. 用 UltraISO 打开原版 UEFI 可启动的 Windows 7 Professional SP1 x64 ISO。
+5. 将 C:\Win7UltraISO_Additions 内的所有目录和文件合并到打开的 ISO 根目录（sources 子目录必须合并，不能替换）。
+6. 核对根目录有 Win7MergedDisc.tag、Autounattend.xml、AIK；核对原版 sources\install.wim 未被覆盖。
+7. 用 AIK 的 ImageX /info 核对 Windows 7 安装映像内部名称匹配应答文件的 Windows 7 PROFESSIONAL。
+8. 检查 UEFI El Torito 光盘启动项仍存在，并在 UEFI 虚拟机测试启动。另存为新 ISO，由 UltraISO 刻录 DVD DL。
+9. ISO 总容量必须小于实际 DVD DL 可刻录容量。只看文件夹名字不足以确认完整。
 
-三、安装与恢复流程
-- 仍然是磁盘 0 全盘清除后 GPT 自动分区，EFI 100 MiB、MSR 128 MiB、Windows 剩余空间，原生 1 MiB 对齐。
-- 安装后自动进入审计模式，尝试自动收缩系统分区 32 GiB 并建立末尾 Recovery，部署 WinRE 和捕获专用 WinPE。
-- 审计桌面生成“驱动安装完成后继续.cmd”，你只需手动安装驱动，需要时重启，全部安装完后运行该文件。
-- 此后尝试 Sysprep /oobe -> 一次性 WinPE 离线捕获 -> 隐藏 Recovery -> 重新启动 OOBE。
-- 自动捕获流程来自上一版，尚未经过 Windows 7 UEFI 实机测试。不可把脚本静态检查当作部署成功。
+三、目标电脑的自动流程
+1. 仅连接一块目标硬盘与 DVD 光驱，以 UEFI 方式启动光盘；安装应答文件自动清空磁盘 0。
+2. Windows Setup 建立 ESP 100 MiB、MSR 128 MiB、Windows 余下空间（Windows 7 默认 1 MiB 对齐）。
+3. 安装完成自动进入 Audit Mode。脚本检查光盘、磁盘、WinRE、WinPE 后收缩系统分区 32 GiB，并在末尾创建 Recovery。
+4. 桌面出现「驱动安装完成后继续.cmd」。只有驱动安装需要你手动操作，驱动重启应继续进入审计模式。
+5. 驱动安装完毕运行该批处理。程序检查恢复文件和重启需求，执行 Sysprep /oobe /quit，之后配置专用的一次性 BCD WinPE 启动项并重启。
+6. WinPE 离线使用 ImageX 捕获并验证单索引 install.wim。成功后才隐藏 GPT Recovery，并重启进入首次 OOBE。
+7. 完成 OOBE 后检查 reagentc /info、F8「修复计算机」和完整还原流程，实际恢复验证必须在外部备份已完成的前提下进行。
 
-危险：Autounattend.xml 中 WillWipeDisk=true，会清除磁盘 0 的所有数据。必须先在测试盘/虚拟机验证，尤其是恢复入口是否真正能够从定制 install.wim 重装。
+四、失败保护
+- 缺失光盘标记、WinRE、WinPE、盘符或分区结构时停止，不应强行继续。
+- shrink.started 防止中断后重复收缩；若该标记存在，需人工查看日志及分区，不能反复运行。
+- sealed.flag 防止重复 Sysprep；若 BCD 配置失败，请先修复再重启。
+- 捕获失败时 WinPE 停止并保留日志，不格式化 Windows；若隐藏操作失败，也停止自动重启。
+- 捕获成功不等于 Windows 7 F8 内置重装程序已经通过验证，更不等于包含 EFI 的整盘备份。
 
-详细英文步骤见 Docs/README_EN.txt。
+五、局限
+- Recovery 32 GiB 是自定义值；若系统镜像过大，自动捕获会因空间不足而停止。
+- 微软记录过部分 Windows 7/WinPE 3.0 环境下 ImageX 捕获失败；需针对错误修复，不能跳过校验。
+- UEFI 光盘启动项保留与否由 UltraISO 最终镜像决定，脚本无法替代光盘启动实测。
+- Windows 7 不保证原生 4Kn 磁盘启动；此方案针对 512n/512e。
+- 隐藏分区不等于备份。另存 EFI + Windows + Recovery 的外部完整磁盘镜像。
+
+Microsoft ImageX 3.0: https://support.microsoft.com/en-us/topic/imagex-exe-cannot-capture-an-image-in-windows-pe-3-0-on-a-computer-that-is-running-windows-7-or-windows-server-2008-r2-a134ac4c-89a2-8989-a3f7-b03eb4bdef8f

@@ -16,6 +16,9 @@ if not exist "%AIKSRC%\StartCD.exe" goto ERROR_INPUT
 if not exist "%IMGX%" goto ERROR_INPUT
 if not exist "%COPYPE%" goto ERROR_INPUT
 if not exist "%PAYLOAD%\Autounattend.xml" goto ERROR_INPUT
+if not exist "%PAYLOAD%\FactoryCapture.cmd" goto ERROR_INPUT
+if not exist "%PAYLOAD%\startnet.cmd" goto ERROR_INPUT
+if not exist "%PAYLOAD%\ContinueAfterDrivers.ps1" goto ERROR_INPUT
 if exist "%STAGE%" (
  echo ERROR: stage directory already exists: %STAGE%
  echo Rename/delete it only after checking contents; rerun.
@@ -58,6 +61,8 @@ copy /Y "%PEWORK%\CapturePE.wim" "%OEM%\CapturePE.wim" >nul
 if errorlevel 1 goto ERROR_COPY
 copy /Y "%PEWORK%\ISO\boot\boot.sdi" "%OEM%\boot.sdi" >nul
 if errorlevel 1 goto ERROR_COPY
+REM Marker verifies the exact prepared ISO is still inserted during audit stage.
+>"%STAGE%\Win7MergedDisc.tag" echo WIN7PRO_ULTRAISO_FACTORY_2026
 echo [4/5] Adding extracted AIK CD files as a REAL directory (no AIK.iso)...
 robocopy "%AIKSRC%" "%STAGE%\AIK" /E /R:1 /W:1 /NFL /NDL
 if errorlevel 8 goto ERROR_COPY
@@ -69,6 +74,8 @@ echo NOW OPEN THE ORIGINAL BOOTABLE WINDOWS 7 X64 ISO IN ULTRAISO.
 echo ADD ALL CONTENTS OF %STAGE% TO THE CORRESPONDING ISO ROOT PATHS.
 echo MERGE sources FOLDER; DO NOT DELETE/REPLACE EXISTING Windows sources FILES.
 echo SAVE AS A NEW ISO IN ULTRAISO; VERIFY UEFI BOOT ENTRY AND DVD DL CAPACITY.
+echo REQUIRED: Verify root Win7MergedDisc.tag is present in the finished UltraISO image.
+echo REQUIRED: Verify original ISO EFI/UEFI boot image and sources/install.wim remain intact.
 echo NO ISO HAS BEEN CREATED BY THIS SCRIPT.
 exit /b 0
 :ERROR_INPUT

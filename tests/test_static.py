@@ -1,0 +1,35 @@
+"""Static tests only. They cannot emulate Windows 7 WinPE, ImageX or BCD."""
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+ROOT=Path(__file__).resolve().parents[1]
+P=ROOT/'current'/'Payload'
+B=ROOT/'current'/'Build'
+
+def ps(name): return (P/name).read_text(encoding='utf-8-sig')
+def cmd(path): return path.read_text(encoding='ascii')
+
+def test():
+    ns={'a':'urn:schemas-microsoft-com:unattend'}
+    xml=ET.parse(P/'Autounattend.xml').getroot()
+    ET.parse(P/'OOBE_Unattend.xml')
+    assert xml.find('.//a:Reseal/a:Mode',ns).text == 'Audit'
+    assert xml.find('.//a:WillWipeDisk',ns).text == 'true'
+    build=cmd(B/'00_Prepare_Files_For_UltraISO.cmd')
+    audit=ps('AuditInitialize.ps1')
+    cont=ps('ContinueAfterDrivers.ps1')
+    cap=cmd(P/'FactoryCapture.cmd')
+    assert 'Win7MergedDisc.tag' in build and 'Win7MergedDisc.tag' in audit
+    assert audit.index('Win7MergedDisc.tag') < audit.index('shrink desired=32768')
+    assert 'shrink.started' in audit and 'audit.ready' in audit
+    assert cont.index('/oobe') < cont.index("BCD @('/create'")
+    assert '/quit' in cont and 'shutdown.exe /r /t 0' in cont
+    assert 'sealed.flag' in cont and "'/device'" in cont
+    assert 'install.new.wim' in cap and '/verify' in cap
+    assert cap.index('factory-capture-success.txt') < cap.index('set id=de94')
+    assert 'X:\HideFactory.log' in cap and 'X:\VerifyFactory.log' in cap
+    assert 'wpeutil reboot' in cap
+    assert 'oscdimg' not in build.lower()
+    print('PASS: all static guards; hardware validation remains required')
+
+if __name__ == '__main__': test()

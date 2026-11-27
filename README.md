@@ -1,40 +1,40 @@
-# Windows 7 Professional SP1 x64 · UEFI/GPT 自动部署与 OOBE 恢复
+# Windows 7 Professional SP1 x64 · UEFI/GPT 审计模式与 OOBE 恢复
 
-这是私人项目的**源码与历史文件备份仓库**，归档 Windows 7 Professional SP1 x64 的 DVD DL / UltraISO 安装介质、自动进入审计模式、安装驱动后继续部署、WinRE 与恢复镜像相关脚本。
+本仓库保存 Windows 7 Professional SP1 x64 的 **UltraISO DVD DL 合盘、自动安装、审计模式驱动安装、WinPE 离线镜像捕获、WinRE 恢复配置** 脚本。微软原版 Windows 7 和 AIK 镜像、驱动及激活信息不在仓库中。
 
-> **状态：尚未完成实机端到端验证。** 这里备份的是各次讨论时生成的原始脚本及压缩包，不代表已经实现可可靠使用的一键出厂恢复。尤其是磁盘清除、恢复分区、BCD 与 Sysprep 操作，必须先用虚拟机或测试磁盘验证。
+**重要：当前属于已修复源码问题但尚未实机认证的版本。** 自动安装会无提示清空磁盘 0。必须事先制作外部整盘备份，不能仅依赖隐藏恢复分区。
 
-## 已决定的部署要求
+## 部署目标
 
-- Windows 7 Professional SP1 64 位，通过 DVD DL 安装。
-- UEFI + GPT，安装硬盘为 Disk 0（仅一块硬盘）。
-- EFI 100 MiB、MSR 128 MiB、Windows 占剩余空间；审计模式下收缩 C:，在尾部建立自定义 Recovery（计划容量 32 GiB）。
-- 使用 Windows 7 Setup / DiskPart 默认的 1 MiB 边界对齐，不额外指定 `align=1024`。
-- 安装完成后自动进入 Audit Mode，只在驱动安装环节人工操作；审计桌面提供 `驱动安装完成后继续.cmd`。
-- 目标是离线捕获安装驱动后、未完成首次用户设置的 Windows OOBE 状态，并存入隐藏 Recovery 分区。
-- 将 Windows 7 和 Windows 7 AIK 的**真实文件目录**合并在一个 ISO 中，使用 **UltraISO** 打开原版 Win7 ISO、添加文件并另存后刻录；不嵌套 `AIK.iso`，也不由脚本生成 ISO。
-- WinRE 本身来自 Windows 7；AIK 提供 WinPE、ImageX 和部署工具。
+- 唯一内部硬盘 Disk 0，UEFI/GPT，Windows 7 Professional SP1 x64。
+- ESP 100 MiB、MSR 128 MiB、Windows 剩余空间；审计时收缩 32 GiB，在末尾建立 Recovery。系统原生 1 MiB 对齐。
+- 安装后自动进入 Audit Mode；手动安装驱动后，运行桌面“驱动安装完成后继续.cmd”。
+- 自动封装到 OOBE，临时 WinPE 从内部分区离线捕获 install.wim，完成后将 Recovery 隐藏。
+- WinRE 由 Windows 7 提供；Windows AIK 用于制作 WinPE / ImageX。**UltraISO** 是唯一用来编辑、保存及刻录合盘 ISO 的软件；AIK 的真实文件位于 ISO 内 AIK 目录，而不是嵌套 ISO。
 
-## 仓库结构
+## 使用文件
 
-| 路径 | 内容 |
+| 路径 | 用途 |
 | --- | --- |
-| [`current/`](current/) | 最近一版 UltraISO 方案解包后的可编辑文件，按原文件字节保存 |
-| [`archive/deployment-packages/`](archive/deployment-packages/) | 本对话中全部可用的 Windows 7 历史部署 ZIP（含最新版本原始 ZIP） |
-| [`archive/Windows-8.1-registry/`](archive/Windows-8.1-registry/) | 同一讨论中的 Windows 8.1 注册表文件，作为独立历史材料备份 |
-| [`docs/`](docs/) | 使用说明、版本状态、测试清单 |
-| [`SHA256SUMS.txt`](SHA256SUMS.txt) | 备份文件的 SHA-256 校验和 |
+| [current/Build/00_Prepare_Files_For_UltraISO.cmd](current/Build/00_Prepare_Files_For_UltraISO.cmd) | 在制作电脑准备 UltraISO 合盘目录 |
+| [current/Build/01_Verify_Staging_For_UltraISO.cmd](current/Build/01_Verify_Staging_For_UltraISO.cmd) | 制作目录完整性检查 |
+| [current/Docs/README_ZH.txt](current/Docs/README_ZH.txt) | 完整中文版操作流程 |
+| [current/Docs/README_EN.txt](current/Docs/README_EN.txt) | English instructions |
+| [current/Payload/](current/Payload/) | 无人值守 XML、Audit、Sysprep、ImageX / WinPE 脚本 |
+| [tests/test_static.py](tests/test_static.py) | 不依赖 Windows 的源码静态测试 |
+| [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | 已修复项及仍须实机验证的项目 |
+| [docs/FIX_LOG_2026-11-27.md](docs/FIX_LOG_2026-11-27.md) | 本次修改摘要 |
+| [archive/deployment-packages/](archive/deployment-packages/) | 之前所有部署 ZIP 的原始备份 |
+| [archive/Windows-8.1-registry/](archive/Windows-8.1-registry/) | Windows 8.1 注册表历史备份 |
 
-## 注意
+## 状态与验证
 
-1. `current/` 是**原样归档**，不是经过修复和完整验证的新版本。请阅读 [`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md)。
-2. 安装应答文件含 `WillWipeDisk=true`，会**删除 Disk 0 全部分区和数据**，不应在存有重要数据的硬盘上直接试用。
-3. 归档不包含微软 Windows 7 / Windows AIK 原始 ISO、商业软件、产品密钥或驱动二进制文件；使用时需自行提供合法来源的文件。
-4. 私密 GitHub 仓库仍不应存放密码、产品密钥或账号凭据。
-5. Windows 7 已结束支持，项目更适合隔离或受控环境中的怀旧影音主机。
+静态检查检查了 XML 结构、标记文件、审计阶段执行顺序、BCD 独立 RAMDisk 选项、捕获和隐藏分区的顺序。**静态测试不能证明 WinPE 能在目标机器启动、ImageX 能成功捕获、或 F8 恢复能还原到 OOBE。**
 
-## 制作流程（待测试）
+尤其要完成 [测试检查清单](docs/TEST_CHECKLIST.md) 中的 Win7 UEFI 安装、审计重启、离线捕获、F8 系统恢复及外部整盘恢复测试。WinPE 3.0 的 ImageX 存在微软记录过的兼容故障，不能跳过实测。
 
-先在准备电脑上安装 AIK、将 AIK 原始文件提取到文件夹并运行 `current/Build/00_Prepare_Files_For_UltraISO.cmd`；在 UltraISO 中打开 Windows 7 原版 ISO，按 `current/Docs/README_ZH.txt` 合并文件。刻录前**检查 EFI 光盘启动入口、容量和 OEM 目录合并结果**。在测试系统中先验证自动审计，再验证恢复镜像能否实际恢复到 OOBE。
+## 校验信息
 
-详细资料见 [`current/Docs/README_ZH.txt`](current/Docs/README_ZH.txt) 和 [`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md)。
+`SHA256SUMS.txt` 只包含未更动的 `archive/` 历史备份文件 SHA-256；当前源码随 Git 提交更新，原来的旧校验值已移除，避免错误提示。
+
+Windows 7 已停止安全支持，建议在可信或隔离的局域网环境中使用，勿公开暴露管理服务。
