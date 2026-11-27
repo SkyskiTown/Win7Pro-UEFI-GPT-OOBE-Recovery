@@ -2,7 +2,7 @@
 
 本项目将两个 GitHub 私密仓库整合为一个**独立的新私密仓库**，以 Windows 7 Professional SP1 x64 的 UEFI/GPT、UltraISO DVD DL 和 OOBE 恢复流程为主体，将 HDHRProxyWMC-IPTV-Enhanced 作为系统预置软件。
 
-**整合后不使用 Git submodule。** 两个原项目的文件会直接复制至新仓库中，分别位于 `Windows7/` 与 `HDHRProxy/`。`SOURCES.lock` 记录上游 Git 提交，方便后续比较更新。两个原仓库不会被修改。项目不包含微软原版安装 ISO 或个人 IPTV 订阅配置。
+**整合后不使用 Git submodule。** 两个原项目的文件会直接复制至新仓库中，分别位于 `Windows7/` 与 `HDHRProxy/`。`HDHRProxy_SOURCE.txt` 锁定 HDHRProxy 唯一来源与提交，`SOURCES.lock` 记录上游 Git 提交，方便后续比较更新。两个原仓库不会被修改。项目不包含微软原版安装 ISO 或个人 IPTV 订阅配置。
 
 > **状态：源码整合与离线自动安装脚本已准备，但尚未在 Windows 7 实机通过端到端验证。** **已在 GitHub Actions 的 Windows/Python 3.8 及 Linux/Python 3.8 环境运行完整回归测试**，可移植的 Python 3.9 API 与并发测试时序问题已在兼容分支修复。新版审计脚本自动安装核心代理及统一 EPG 运行代码，并注册 Windows 7 兼容的登录任务；但是 Windows 7 上的真实 MCE 扫描、EPG123/LoadMXF 导入、转码与 WinRE 恢复仍未实机验收。**尚不能标为 OK 或直接用于重要数据磁盘。**
 
@@ -12,7 +12,7 @@
 
 运行本工具包中的 `Create-New-Private-Repo.cmd`。该脚本会自动：
 
-1. 克隆 Windows 7 项目的 `main` 分支，以及 HDHRProxy 经 Python 3.8 测试的 `fix/win7-python38-validation` 分支到临时目录。
+1. 克隆 Windows 7 项目的 `main` 分支，以及 HDHRProxy 专用的 `compat/windows-7` 分支（使用 `HDHRProxy_SOURCE.txt` 固定的准确提交）到临时目录。
 2. 将 Windows 7 项目完整复制为 `Windows7/`，将 HDHRProxy 项目完整复制为 `HDHRProxy/`。
 3. 加入 `build/`、`integration/`、测试、中文说明和上游提交记录。
 4. 创建 `SkyskiTown/Win7Pro-MCE-HDHRProxy-Factory` **私密**仓库并推送初始提交。
@@ -110,9 +110,14 @@ build\Prepare-UltraISO.cmd
 
 ## 八、兼容性测试与当前限制
 
-- HDHRProxy 的 `fix/win7-python38-validation` 兼容分支使用 Python 3.8 分别在 Linux 和 Windows 的 GitHub Actions 中跑过 163 项回归用例；其中一项 HTTP 并发测试存在独立于 Python 版本的异步清理时序问题，已改成有超时的等待，再次测试通过。
+- HDHRProxy 的 `compat/windows-7` 兼容分支使用 Python 3.8 分别在 Linux 和 Windows 的 GitHub Actions 中跑过 163 项回归用例；其中一项 HTTP 并发测试存在独立于 Python 版本的异步清理时序问题，已改成有超时的等待，再次测试通过。
 - `epg/mxf_names.py` 的 Python 3.9 `str.removeprefix()` 已改成 Python 3.8 支持的写法。Win7 频道单 PowerShell 脚本和旧 EPG 定时任务检查也已改成旧系统支持的接口。
 - 不能把 Windows 2022 + Python 3.8 测试等同于真实 Windows 7 x64 + PowerShell 2.0 + Media Center 机器验收。
 - 首次实际安装前需要验证 Win7 管理员组计划任务和 OOBE 启动闸门。`C:\HDHRProxy\.win7-unified-installed` 只表示文件、运行时与任务注册成功，不代表直播或 EPG 导入成功。
 - 自动登录任务只匹配本机管理员组成员；如果 OOBE 创建标准账户，则不会自动启动。
 - Microsoft Windows 7 与 AIK 原版文件及第三方离线依赖、私有 M3U 源均不包含在源码仓库里。
+## 九、HDHRProxy 单一来源与分支同步规则
+
+HDHRProxy 的**实际程序源码只从** [HDHRProxyWMC-IPTV-Enhanced](https://github.com/SkyskiTown/HDHRProxyWMC-IPTV-Enhanced) 取得。共同的 Python、EPG、频道单修复必须先同步原仓库的 `develop`，Windows 7 专用功能在 `compat/windows-7` 维护，Windows 7 安装包只通过此锁定提交导入，不单独维护另一套代理源码。原仓库的 `main` 只有在明确要求合并时才更新。
+
+`HDHRProxy_SOURCE.txt` 固定 `compat/windows-7` 及其提交；创建整合仓库时核对真实 HEAD，镜像准备阶段再次核对 `SOURCES.lock`。只要原仓库的兼容分支有新代码，就必须同步修改锁定提交、重新运行 CI、再重建安装包。这样不会无声采用未验证的最新代码，也不会把旧代理错误地当成已同步。集成部署的审计模式和 Task Scheduler 启动包装属于 Windows 7 工厂安装逻辑，并非 HDHRProxy 的第二份核心实现。

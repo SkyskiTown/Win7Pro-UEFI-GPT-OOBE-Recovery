@@ -14,8 +14,9 @@ def test_sources():
     src = read('Create-New-Private-Repo.ps1')
     assert 'SkyskiTown/HDHRProxyWMC-IPTV-Enhanced' in src
     assert 'SkyskiTown/Win7Pro-UEFI-GPT-OOBE-Recovery' in src
-    assert 'fix/win7-python38-validation' in src
+    assert "'compat/windows-7'" in src and 'HDHRProxy_SOURCE.txt' in src
     assert '--private' in src and '--push' in src and 'SOURCES.lock' in src
+    assert '$hdhrSha -ne $settings.Commit' in src
 
 
 def test_staged_payload():
@@ -94,3 +95,13 @@ if __name__ == '__main__':
         if name.startswith('test_') and callable(fn):
             fn()
             print('PASS', name)
+
+def test_canonical_source_pinning():
+    cfg=read('HDHRProxy_SOURCE.txt')
+    assert 'Repository=SkyskiTown/HDHRProxyWMC-IPTV-Enhanced' in cfg
+    assert 'Branch=compat/windows-7' in cfg
+    assert re.search(r'Commit=[0-9a-f]{40}',cfg)
+    build=read('build/Prepare-UltraISO.ps1')
+    assert 'SOURCES.lock' in build and 'HDHRProxy_SOURCE.txt' in build
+    assert 'installer\\win7_tasks.ps1' in build
+    assert 'win7_job.py' in build
