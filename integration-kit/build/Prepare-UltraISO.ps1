@@ -32,11 +32,29 @@ $combineLock=Join-Path $repo 'SOURCES.lock'
 if(!(Test-Path -LiteralPath $sourceLock) -or !(Test-Path -LiteralPath $combineLock)){
     Fail 'Missing source-lock files; use the canonical integrated repository.'
 }
-$pin=@{}
-foreach($line in [IO.File]::ReadAllLines($sourceLock)){
-    if($line -match '^([A-Za-z]+)=(.+)
+$sourceLines=[IO.File]::ReadAllLines($sourceLock)
+if(!($sourceLines -contains 'Repository=SkyskiTown/HDHRProxyWMC-IPTV-Enhanced') -or
+   !($sourceLines -contains 'Branch=compat/windows-7')){
+    Fail 'Unexpected HDHRProxy source repository or branch.'
+}
+$commitLines=@($sourceLines | Where-Object { $_.StartsWith('Commit=') })
+if($commitLines.Count -ne 1){Fail 'Source lock must contain exactly one Commit entry.'}
+$commitValue=$commitLines[0].Substring(7)
+if($commitValue -notmatch '^[0-9a-f]{40}$'){Fail 'Invalid pinned source commit SHA.'}
+$combined=[IO.File]::ReadAllText($combineLock)
+if(!$combined.Contains('HDHRProxy commit: '+$commitValue) -or
+   !$combined.Contains('HDHRProxy branch: compat/windows-7')){
+    Fail 'HDHRProxy source pin mismatch. Rebuild the monorepo from the canonical source.'
+}
+foreach($win7File in @('installer\win7_tasks.ps1','win7_job.py','win7_preflight.py','tests\test_win7_compat.py')){
+    if(!(Test-Path -LiteralPath (Join-Path $hdhr $win7File))){
+        Fail ('Missing unified Windows 7 source module: '+$win7File)
+    }
+}
+# Reject older checkout which lacks the Python 3.8 compatibility patch.
+$mxfn=Join-Path $hdhr 'epg\mxf_names.py'
 if(!(Test-Path $mxfn)){Fail 'HDHRProxy EPG source is incomplete.'}
-if([IO.File]::ReadAllText($mxfn).Contains('.removeprefix(')){Fail 'HDHRProxy is missing the Windows 7 Python 3.8 compatibility patch. Use fix/win7-python38-validation.'}
+if([IO.File]::ReadAllText($mxfn).Contains('.removeprefix(')){Fail 'HDHRProxy is missing the Windows 7 Python 3.8 compatibility patch. Use compat/windows-7.'}
 Write-Host '[1/4] Preparing original Windows 7 + AIK files with the existing builder...'
 & cmd.exe /d /c ('"'+$builder+'"')
 if($LASTEXITCODE -ne 0){Fail ('Original Win7 staging builder failed with exit code '+$LASTEXITCODE)}
