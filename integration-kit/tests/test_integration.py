@@ -90,11 +90,6 @@ def test_docs():
     assert 'Windows 7' in read('offline-assets/README.md')
 
 
-if __name__ == '__main__':
-    for name, fn in sorted(globals().items()):
-        if name.startswith('test_') and callable(fn):
-            fn()
-            print('PASS', name)
 
 def test_canonical_source_pinning():
     cfg=read('HDHRProxy_SOURCE.txt')
@@ -105,3 +100,9 @@ def test_canonical_source_pinning():
     assert 'SOURCES.lock' in build and 'HDHRProxy_SOURCE.txt' in build
     assert 'installer\\win7_tasks.ps1' in build
     assert 'win7_job.py' in build
+
+if __name__ == '__main__':
+    for name, fn in sorted(globals().items()):
+        if name.startswith('test_') and callable(fn):
+            fn()
+            print('PASS', name)
