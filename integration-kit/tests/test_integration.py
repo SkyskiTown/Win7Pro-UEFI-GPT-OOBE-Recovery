@@ -16,7 +16,7 @@ def test_sources():
     assert 'SkyskiTown/Win7Pro-UEFI-GPT-OOBE-Recovery' in src
     assert "'compat/windows-7'" in src and 'HDHRProxy_SOURCE.txt' in src
     assert '--private' in src and '--push' in src and 'SOURCES.lock' in src
-    assert '$hdhrSha -ne $settings.Commit' in src
+    assert "$hdhrSha -ne $settings['Commit']" in src
 
 
 def test_staged_payload():
