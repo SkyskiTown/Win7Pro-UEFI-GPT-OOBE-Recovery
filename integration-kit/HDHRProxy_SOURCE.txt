@@ -2,4 +2,4 @@
 # Update this lock only together with compatible source branch and passing CI.
 Repository=SkyskiTown/HDHRProxyWMC-IPTV-Enhanced
 Branch=compat/windows-7
-Commit=06b181e73d5ec0e74d3fe4cea91d79c0823a39f9
+Commit=28fea690d3f48c9ac1ccc11e25ef2e726d642921
