@@ -1,0 +1,40 @@
+name: Windows 7 HDHRProxy integration checks
+on:
+  push:
+    branches:
+      - feature/win7-hdhrproxy-integration
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  overlay-static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.8'
+      - name: Run Win7 integration static regression
+        run: python integration-kit/tests/test_integration.py
+  powershell-parse:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse integration scripts in Windows PowerShell
+        shell: powershell
+        run: |
+          $paths = @(
+            'integration-kit/integration/Install-HDHRProxy-Win7.ps1',
+            'integration-kit/build/Prepare-UltraISO.ps1',
+            'integration-kit/Create-New-Private-Repo.ps1'
+          )
+          foreach ($path in $paths) {
+            $tokens = $null
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $path).Path, [ref]$tokens, [ref]$errors)
+            if ($errors.Count -ne 0) {
+              $errors | ForEach-Object { Write-Error $_ }
+              throw "PowerShell parser error: $path"
+            }
+          }

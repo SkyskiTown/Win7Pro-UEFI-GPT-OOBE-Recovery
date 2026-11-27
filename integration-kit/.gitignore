@@ -1,0 +1,15 @@
+# Never upload original Microsoft media, offline installers, M3U URLs, API tokens, private configuration or EPG runtime state.
+/offline-assets/*
+!/offline-assets/README.md
+*.iso
+*.wim
+*.esd
+*.m3u
+*.m3u8
+config.json
+*.log
+*.bak
+*.pfx
+*.key
+# Only root integration artifacts are excluded; original source repos are deliberately vendored as snapshots.
+C:/Win7UltraISO_Additions/
