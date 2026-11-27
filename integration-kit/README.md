@@ -1,5 +1,7 @@
 # Windows 7 Professional SP1 x64 + HDHRProxy 一体化部署
 
+**统一版本要求见 [VERSION_REQUIREMENTS.md](VERSION_REQUIREMENTS.md)。目标 Windows 7 的 PowerShell 最低版本为系统自带的 2.0；不必安装 WMF 5.1。** 其他固定部署组件为 Python 3.8.10 x64、.NET Framework 4.8、EPG123 1.8.4.3 Client Only、FFmpeg/FFprobe 7.0.1 Essentials x64 候选版。制作光盘电脑可以使用其自带的 Windows PowerShell 5.1，但这不是 Windows 7 目标机的依赖。
+
 本项目将两个 GitHub 私密仓库整合为一个**独立的新私密仓库**，以 Windows 7 Professional SP1 x64 的 UEFI/GPT、UltraISO DVD DL 和 OOBE 恢复流程为主体，将 HDHRProxyWMC-IPTV-Enhanced 作为系统预置软件。
 
 **整合后不使用 Git submodule。** 两个原项目的文件会直接复制至新仓库中，分别位于 `Windows7/` 与 `HDHRProxy/`。`HDHRProxy_SOURCE.txt` 锁定 HDHRProxy 唯一来源与提交，`SOURCES.lock` 记录上游 Git 提交，方便后续比较更新。两个原仓库不会被修改。项目不包含微软原版安装 ISO 或个人 IPTV 订阅配置。
@@ -41,12 +43,14 @@ Win7Pro-MCE-HDHRProxy-Factory/
 | 文件 | 用途 | 是否提交 GitHub |
 | --- | --- | --- |
 | `python-3.8.10-amd64.exe` | Windows 7 可用的 Python 3.8.10 x64 安装程序 | 否 |
+| `ndp48-x86-x64-allos-enu.exe` | .NET Framework 4.8 完整离线安装程序 | 否 |
+| `epg123Setup_v1.8.4.3.exe` | EPG123 1.8.4.3 Client Only 安装程序（从官方 ZIP 提取） | 否 |
 | `ffmpeg.exe` | 兼容 Windows 7 的 FFmpeg x64 编码/转码工具 | 否 |
 | `ffprobe.exe` | 与 FFmpeg 同一构建版本的探测程序 | 否 |
 | `config.json` | 私有 HDHRProxy 配置，必须包含有效 M3U URL 或本地列表 | 否 |
 | `channels.m3u` | 仅当配置使用 `playlists/channels.m3u` 时提供 | 否 |
 
-推荐从 Python.org 的 [Python 3.8.10 发布页](https://www.python.org/downloads/release/python-3810/)取得 Python。FFmpeg 7.0.1 Essentials x64 是原 HDHRProxy 仓库提出的 Windows 7 **候选**构建，不是已通过本项目实机验证的保证版本。下载后应核对来源和文件完整性。不要将已有的 Windows 11 专用 FFmpeg 直接当作 Windows 7 兼容版。
+推荐从 Python.org 的 [Python 3.8.10 发布页](https://www.python.org/downloads/release/python-3810/)取得 Python。**FFmpeg 和 FFprobe 均固定为同一版 7.0.1 Essentials x64**，这是 Windows 7 **兼容候选**构建，不是已通过本项目实机验证的保证版本。下载后应核对来源和文件完整性。不要将已有的 Windows 11 专用 FFmpeg 直接当作 Windows 7 兼容版。
 
 **隐私提醒：** `config.json` 内的 IPTV 订阅 URL 可能含访问凭据。源代码仓库通过 `.gitignore` 排除这些本地资源，但刻录后的 DVD 会包含真实配置。请妥善保管光盘，不向他人公开配置。
 
@@ -76,7 +80,7 @@ build\Prepare-UltraISO.cmd
 
 1. 从 DVD DL 以 UEFI 模式启动，Windows Setup 自动**清空 Disk 0** 并安装 Windows 7 Professional SP1 x64。
 2. Windows 自动进入 **Audit Mode**，创建末尾 32 GiB Recovery 并准备 WinRE / WinPE。
-3. 审计初始化结束后，自动安装 Windows 7 兼容的 Python 3.8.10，复制 FFmpeg / FFprobe，执行 HDHRProxy 核心代理与 EPG 代码的编译、导入、配置和工具可运行性检查。
+3. 审计初始化结束后，先部署 .NET Framework 4.8、EPG123 1.8.4.3 Client Only，再自动安装 Python 3.8.10，复制并实测 FFmpeg / FFprobe 7.0.1，执行 HDHRProxy 核心代理与 EPG 代码的编译、导入、配置和工具可运行性检查。
 4. 使用 Windows 7 自带的 Task Scheduler 2.0 注册 **管理员组登录时**的静默统一运行任务。VBS 启动器检查系统完成 OOBE 后才运行，**审计模式不启动代理**。
 5. 你手动安装必要的硬件驱动（包含所需 SiliconDust HDHomeRun/BDA 驱动），完成后双击桌面的 `驱动安装完成后继续.cmd`。
 6. 继续批处理核对 HDHRProxy 已安装标记，再执行 Sysprep、WinPE 离线捕获、隐藏 Recovery 并返回 OOBE。
@@ -95,7 +99,7 @@ build\Prepare-UltraISO.cmd
 ## 六、功能边界与待验证项目
 
 - **已设计为自动处理：** Windows 7 的软件预置、Python 和 FFmpeg 离线安装、完整 HDHRProxy + EPG 源码检查、管理员登录后的统一代理/EPG 后台调度、恢复镜像中保留已部署软件。
-- **自动化的前置限制：** 原有 EPG 自动导入必须经过频道与 EPG 状态审批（不可绕过）；BDA 驱动需要在驱动阶段安装，MCE 首次频道扫描依赖已识别的调谐器；若没有兼容的 EPG123 或 LoadMXF 环境，自动 EPG 导入会失败并记录日志，不可标记已验收。
+- **自动化的前置限制：** .NET Framework 若要求重启，将停止当前审计安装并提示重启回审计模式继续，防止错误封装。原有 EPG 自动导入必须经过频道与 EPG 状态审批（不可绕过）；BDA 驱动需要在驱动阶段安装，MCE 首次频道扫描依赖已识别的调谐器；若没有兼容的 EPG123 或 LoadMXF 环境，自动 EPG 导入会失败并记录日志，不可标记已验收。
 - **仍需测试：** TH67+ 固件的 UEFI 光盘启动、Windows 7 PowerShell 2.0 与任务 XML 注册、FFmpeg 运行、MCE HDHomeRun 识别、真实直播、首次频道扫描、实际 EPG123/LoadMXF 导入、ImageX 捕获、WinRE 全流程还原以及 IPTV 配置在 OOBE 恢复后的行为。
 
 本仓库并未包含微软 Windows 7 / AIK 原始二进制文件，也未附加私人 IPTV URL 或第三方 Python / FFmpeg 安装程序。应当通过正式渠道自行取得相应授权与离线资源。
