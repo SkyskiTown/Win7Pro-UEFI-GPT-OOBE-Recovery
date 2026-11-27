@@ -1,40 +1,239 @@
-# Windows 7 Professional SP1 x64 · UEFI/GPT 审计模式与 OOBE 恢复
+# Windows 7 Professional SP1 x64 自动部署与 OOBE 出厂恢复
 
-本仓库保存 Windows 7 Professional SP1 x64 的 **UltraISO DVD DL 合盘、自动安装、审计模式驱动安装、WinPE 离线镜像捕获、WinRE 恢复配置** 脚本。微软原版 Windows 7 和 AIK 镜像、驱动及激活信息不在仓库中。
+本仓库用于在一台只有一块内部硬盘的电脑上，使用 **DVD DL 安装光盘、UEFI/GPT、Windows 7 Professional SP1 x64** 部署系统，并在安装驱动后制作可供恢复的 OOBE 系统映像。
 
-**重要：当前属于已修复源码问题但尚未实机认证的版本。** 自动安装会无提示清空磁盘 0。必须事先制作外部整盘备份，不能仅依赖隐藏恢复分区。
+**光盘使用 UltraISO 制作、保存和刻录。** Windows 7 安装文件与 Windows AIK 光盘的**实际文件目录**会合并到同一张 DVD DL；不会在光盘中再放一个 `AIK.iso`，也不使用部署脚本生成 ISO。
 
-## 部署目标
+> **部署状态：尚未完成 Windows 7 / UEFI 实机端到端验证。** 目前通过的是 GitHub 上的脚本静态检查，不代表安装、WinPE 自动启动、ImageX 捕获和 F8 出厂恢复都已在实机成功运行。
+>
+> **数据安全：** `Autounattend.xml` 配有 `WillWipeDisk=true`，安装程序会清空 **Disk 0** 的全部现有分区和数据。请先制作可从外部介质恢复的完整磁盘备份，确保磁盘 0 就是目标硬盘，再使用此部署光盘。
 
-- 唯一内部硬盘 Disk 0，UEFI/GPT，Windows 7 Professional SP1 x64。
-- ESP 100 MiB、MSR 128 MiB、Windows 剩余空间；审计时收缩 32 GiB，在末尾建立 Recovery。系统原生 1 MiB 对齐。
-- 安装后自动进入 Audit Mode；手动安装驱动后，运行桌面“驱动安装完成后继续.cmd”。
-- 自动封装到 OOBE，临时 WinPE 从内部分区离线捕获 install.wim，完成后将 Recovery 隐藏。
-- WinRE 由 Windows 7 提供；Windows AIK 用于制作 WinPE / ImageX。**UltraISO** 是唯一用来编辑、保存及刻录合盘 ISO 的软件；AIK 的真实文件位于 ISO 内 AIK 目录，而不是嵌套 ISO。
+## 1. 预期结果与完整流程
 
-## 使用文件
+1. 从 DVD DL 以 **UEFI 模式**启动 Windows 7 安装程序。
+2. Windows Setup 自动创建 GPT 分区并安装 Windows 7 Professional SP1 x64，使用系统默认 1 MiB 分区对齐。
+3. 安装完成后 **自动进入审计模式（Audit Mode）**，不需要在 OOBE 手动按 `Ctrl + Shift + F3`。
+4. 审计初始化程序检查安装光盘、磁盘、WinRE 和 WinPE 文件，收缩 Windows 分区，在末尾创建 Recovery，并准备恢复工具。
+5. **你手动安装驱动**，必要时重启并继续处于审计模式。
+6. 驱动安装完成后，双击审计模式桌面的 **`驱动安装完成后继续.cmd`**。
+7. 脚本执行 Sysprep，准备回到 OOBE，并设置下一次启动临时进入专用 WinPE。
+8. 专用 WinPE 离线捕获并验证 `install.wim`，成功后隐藏 Recovery 分区，再重启进入 Windows 7 的首次 OOBE。
+9. 完成首次设置后，核对 WinRE 注册信息，并在已有外部备份的前提下实际测试系统恢复。
 
-| 路径 | 用途 |
+其中第 5 步是预定的唯一手动驱动安装阶段。**若出现检查失败、驱动要求重启、UEFI 启动异常或镜像恢复异常，流程会需要人工排查；“预定自动化”不等于已经验证可无人值守完成。**
+
+## 2. 使用条件
+
+| 项目 | 要求 |
 | --- | --- |
-| [current/Build/00_Prepare_Files_For_UltraISO.cmd](current/Build/00_Prepare_Files_For_UltraISO.cmd) | 在制作电脑准备 UltraISO 合盘目录 |
-| [current/Build/01_Verify_Staging_For_UltraISO.cmd](current/Build/01_Verify_Staging_For_UltraISO.cmd) | 制作目录完整性检查 |
-| [current/Docs/README_ZH.txt](current/Docs/README_ZH.txt) | 完整中文版操作流程 |
-| [current/Docs/README_EN.txt](current/Docs/README_EN.txt) | English instructions |
-| [current/Payload/](current/Payload/) | 无人值守 XML、Audit、Sysprep、ImageX / WinPE 脚本 |
-| [tests/test_static.py](tests/test_static.py) | 不依赖 Windows 的源码静态测试 |
-| [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | 已修复项及仍须实机验证的项目 |
-| [docs/FIX_LOG_2026-11-27.md](docs/FIX_LOG_2026-11-27.md) | 本次修改摘要 |
-| [archive/deployment-packages/](archive/deployment-packages/) | 之前所有部署 ZIP 的原始备份 |
-| [archive/Windows-8.1-registry/](archive/Windows-8.1-registry/) | Windows 8.1 注册表历史备份 |
+| Windows | **Windows 7 Professional SP1 x64** 原版安装文件 |
+| 启动 | UEFI + GPT；确认以 UEFI 光驱启动项进入安装程序 |
+| 安装介质 | 一张容量足够的 **DVD DL**，由 UltraISO 编辑和刻录 |
+| 磁盘 | 目标电脑只有一块内部系统硬盘，安装目标为 **Disk 0** |
+| 部署工具 | **Windows 7 AIK**，在制作电脑上安装 |
+| AIK 光盘文件 | 提取为真实文件目录，放入合并光盘的 `AIK\` 文件夹 |
+| 制作电脑 | 能运行 Windows 7 AIK、ImageX 和 UltraISO 的 Windows 电脑 |
+| Recovery | 计划保留 **32 GiB**；空间不足会导致镜像捕获停止 |
+| 磁盘扇区 | 方案针对 512n / 512e；不将原生 4Kn 硬盘视为已支持 |
+| 恢复保障 | 事先做好外部完整磁盘备份，不以隐藏 Recovery 替代备份 |
 
-## 状态与验证
+Windows 7 自带 `Winre.wim`。Windows AIK 主要用于 **制作 WinPE 3.0、调用 ImageX 和检查安装映像**，不是 WinRE 的唯一或主要来源。
 
-静态检查检查了 XML 结构、标记文件、审计阶段执行顺序、BCD 独立 RAMDisk 选项、捕获和隐藏分区的顺序。**静态测试不能证明 WinPE 能在目标机器启动、ImageX 能成功捕获、或 F8 恢复能还原到 OOBE。**
+## 3. 分区规划
 
-尤其要完成 [测试检查清单](docs/TEST_CHECKLIST.md) 中的 Win7 UEFI 安装、审计重启、离线捕获、F8 系统恢复及外部整盘恢复测试。WinPE 3.0 的 ImageX 存在微软记录过的兼容故障，不能跳过实测。
+| 物理顺序 | 分区 | 容量 | 格式 / 用途 |
+| --- | --- | --- | --- |
+| 1 | EFI System (ESP) | 100 MiB | FAT32；UEFI 启动 |
+| 2 | Microsoft Reserved (MSR) | 128 MiB | GPT 保留分区 |
+| 3 | Windows | 初始使用剩余空间，之后收缩 32 GiB | NTFS；系统分区 C: |
+| 4 | Recovery | 32 GiB（自定义） | NTFS；WinRE、捕获工具、出厂恢复 WIM |
 
-## 校验信息
+前三个分区由安装应答文件建立。第四个分区在审计阶段通过收缩 Windows 分区创建，位于**磁盘末尾**。分区使用 Windows 7 默认的 1 MiB 对齐机制，**不额外强制指定 `align=1024`**。
 
-`SHA256SUMS.txt` 只包含未更动的 `archive/` 历史备份文件 SHA-256；当前源码随 Git 提交更新，原来的旧校验值已移除，避免错误提示。
+32 GiB 并不是微软 Windows 7 的默认恢复容量。若驱动、组件或后续改动较多，最终镜像可能超过可用空间；需根据镜像大小重新评估。
 
-Windows 7 已停止安全支持，建议在可信或隔离的局域网环境中使用，勿公开暴露管理服务。
+## 4. 制作 Windows 7 + AIK 合并光盘
+
+### 4.1 准备安装资源
+
+在制作电脑上准备以下两套**原版**安装资源：
+
+- Windows 7 Professional SP1 x64 安装 ISO（必须保留其可启动 ISO 的启动信息）。
+- Windows 7 AIK 安装光盘，及已安装在制作电脑上的 Windows 7 AIK 工具。
+
+将 AIK 光盘的**全部真实文件和文件夹**提取到：
+
+```text
+C:\Win7AIKSource
+```
+
+例如，应能找到：
+
+```text
+C:\Win7AIKSource\StartCD.exe
+```
+
+不要仅把 AIK 的 ISO 文件复制到这个目录。
+
+### 4.2 生成待合并文件
+
+下载当前仓库 `main` 分支，解压至制作电脑。在具备相应权限的环境下运行：
+
+```text
+current\Build\00_Prepare_Files_For_UltraISO.cmd
+```
+
+脚本会使用本机安装的 Windows AIK 制作专用 WinPE、写入 ImageX 和离线捕获脚本，并在以下位置准备要加入 Windows 7 ISO 的文件：
+
+```text
+C:\Win7UltraISO_Additions
+```
+
+生成成功后运行：
+
+```text
+current\Build\01_Verify_Staging_For_UltraISO.cmd
+```
+
+该检查确认必要文件是否存在，**但无法验证原始 Windows 7 ISO、UEFI 光盘启动项、实际刻录容量或设备兼容性**。
+
+如果脚本提示文件缺失、WinPE 挂载失败，或提示暂存目录已存在，应先检查原因。不要直接删除目录后忽略错误。
+
+### 4.3 使用 UltraISO 合并并刻录
+
+1. 用 **UltraISO** 打开原版 **Windows 7 Professional SP1 x64** 安装 ISO。
+2. 将 `C:\Win7UltraISO_Additions` 内部的**所有文件和目录**，加入已打开 ISO 的对应目录。
+3. 遇到已有的 `sources\` 目录，选择**合并目录内容**；不要覆盖或删除原版的 `sources\install.wim`、`boot.wim` 或其他安装文件。
+4. 核对新的 ISO 根目录含有 `Autounattend.xml`、`Win7MergedDisc.tag` 和 `AIK\`。确认 `AIK\` 下是展开的真实文件，而非 `AIK.iso`。
+5. 检查 ISO 仍保留 UEFI 光盘启动所需的 El Torito 启动信息。用 ImageX 的 `/info` 核对 `sources\install.wim` 中的专业版映像名称与应答文件的 `Windows 7 PROFESSIONAL` 一致。
+6. **另存为新的 ISO**，不要覆盖原版 ISO。
+7. 核对新 ISO 的实际大小未超过 DVD DL 的可刻录容量，并在 UEFI 虚拟机测试是否能启动安装环境。
+8. 使用 UltraISO 的 **「工具 → 刻录光盘映像」** 将新 ISO 刻录到 DVD DL，完成后校验光盘内容。
+
+合并后的关键目录示意：
+
+```text
+DVD ROOT/
+├── boot/                          (Windows 7 原版)
+├── efi/                           (Windows 7 原版)
+├── sources/
+│   ├── boot.wim                   (保留原版)
+│   ├── install.wim                (保留原版)
+│   └── $OEM$/
+│       └── $1/
+│           └── FactoryAutomation/
+│               ├── AuditStart.cmd
+│               ├── AuditInitialize.ps1
+│               ├── Continue_After_Drivers.cmd
+│               ├── ContinueAfterDrivers.ps1
+│               ├── OOBE_Unattend.xml
+│               ├── CapturePE.wim
+│               └── boot.sdi
+├── support/                       (Windows 7 原版)
+├── AIK/                           (完整展开的 AIK 原版文件目录)
+├── setup.exe                      (Windows 7 原版)
+├── Autounattend.xml
+└── Win7MergedDisc.tag
+```
+
+**不要通过重新打包普通数据文件的方式丢失原版光盘的 UEFI 启动记录。** 即使 ISO 中存在 `efi\` 目录，也不代表光盘已经可以 UEFI 启动。
+
+## 5. 在目标电脑上安装
+
+### 5.1 安装前检查
+
+在 BIOS/UEFI 中确认硬盘运行模式及光驱启动模式，尽量使用 AHCI，并选择带有 **UEFI** 标识的 DVD 光驱启动项。Windows 7 的基础显示环境可能需要兼容支持，具体以主板和显卡的实际启动能力为准。
+
+仅连接准备安装系统的一块内部硬盘与光驱。DVD 光驱通常**不会**计入 DiskPart 的 Disk 0，但应确保没有额外连接 USB 移动硬盘或其他可能被识别为磁盘的设备。
+
+**安装程序将清空 Disk 0。** 若不确定目标磁盘编号和型号，应先在 Windows 安装环境使用 `Shift + F10`、`diskpart`、`list disk`、`detail disk` 检查，不要直接启动无人值守清盘流程。
+
+### 5.2 自动安装与审计模式
+
+从已制作的 DVD DL 以 UEFI 方式启动后，应答文件预计会自动完成系统分区创建及专业版安装。安装结束后，由 `oobeSystem` 的 `Reseal = Audit` 设置直接进入审计模式。
+
+`AuditInitialize.ps1` 会进行前置检查，然后尝试创建末尾的 Recovery 分区并注册恢复映像。日志默认保存在：
+
+```text
+C:\FactoryAutomation\Logs
+```
+
+如果初始化失败，应检查 `audit-console.txt` 和相关日志，**不要反复执行分区操作**；脚本设置了 `shrink.started` 防止异常中断后重复收缩 C 盘。
+
+### 5.3 手动安装驱动
+
+进入审计模式后，安装主板芯片组、存储控制器、网卡、声卡、显卡等必要驱动。需要重启时先完成重启，确保设备管理器无待处理的必要驱动问题。
+
+桌面预计会出现：
+
+```text
+驱动安装完成后继续.cmd
+```
+
+此入口由审计初始化脚本创建。**仅在驱动全部装好、已完成必要的重启、没有待处理的 Windows 更新重启时运行。**
+
+### 5.4 自动封装、捕获与返回 OOBE
+
+运行桌面继续批处理后，程序将执行以下操作：
+
+1. 检查审计初始化标记、Recovery 所需文件、分区结构及重启状态。
+2. 通过 Sysprep `/oobe /quit` 封装系统，保留本机驱动配置；针对同一台机器恢复，不执行 `/generalize`。
+3. 创建专用的 BCD WinPE 启动项，使用**独立的 RAMDisk 选项**，并配置一次性启动。
+4. 重新启动进入专用 WinPE，通过 ImageX 捕获已准备的 Windows 分区为 `install.wim`，检查结果。
+5. 镜像捕获成功后，修改 GPT Recovery 类型及隐藏属性，随后重启，使用户进入首次 OOBE。
+
+**只有捕获和必要检查成功时才应继续后续操作。** 如果出现 BCD、WinPE 或 ImageX 错误，应停下检查日志，不要靠重复运行 Sysprep 或覆盖恢复分区尝试修复。
+
+## 6. 完成后验证
+
+完成 Windows 7 首次 OOBE 并进入桌面后，以管理员权限执行：
+
+```cmd
+reagentc /info
+```
+
+随后测试重启时的 **F8 → 修复计算机** 是否能正常进入 WinRE；再核对恢复选项是否能使用恢复分区中的定制镜像。
+
+**特别注意：** `reagentc /setosimage` 的登记结果、ImageX 捕获成功以及 F8 菜单显示，均**不等于**已经验证了从该镜像完整恢复 Windows。需要在外部整盘备份可用、数据可承受被清除的条件下进行一次真实恢复测试，确认恢复后的状态确实是**已安装驱动、尚未创建账户的 OOBE**。
+
+这份 WIM 主要用于系统分区恢复，**不包括 EFI 分区的完整磁盘备份**。应额外保留 EFI + Windows + Recovery 的独立整盘备份。
+
+## 7. 失败与故障排查
+
+| 症状 | 优先检查 |
+| --- | --- |
+| 无法从 DVD 以 UEFI 启动 | UltraISO 保存后的 El Torito UEFI 光盘启动项、主板 UEFI/CSM、刻录质量 |
+| 安装时提示找不到映像 | `sources\install.wim` 未覆盖、专业版映像内部名称是否正确 |
+| 审计初始化失败 | `C:\FactoryAutomation\Logs\audit-console.txt`、光盘标记、WinRE、磁盘与分区编号 |
+| 提示 `shrink.started` | 上次分区收缩过程可能被中断；先查看分区现状，禁止盲目重试 |
+| 桌面继续脚本失败 | `continue-console.txt`、未完成的重启、Sysprep 日志 |
+| WinPE 无法自动启动 | UEFI BCD 加载、WinPE WIM、`boot.sdi` 和内部分区路径 |
+| ImageX 捕获失败 | 专用 WinPE 中的 `capture.log`、Recovery 剩余空间和已知的 WinPE 3.0 ImageX 故障 |
+| F8 恢复无效 | `reagentc /info`、WinRE 的 BCD 配置、恢复映像路径和 WinRE 向导支持情况 |
+
+失败时应先保存相关日志。**不要通过反复启动无人值守安装、反复运行 Sysprep 或手动删除恢复分区来尝试修复。**
+
+## 8. 仓库文件与历史版本
+
+| 目录或文件 | 说明 |
+| --- | --- |
+| [current/Build/](current/Build/) | UltraISO 光盘文件准备与静态检查脚本 |
+| [current/Payload/](current/Payload/) | 应答文件、审计初始化、驱动后继续及 WinPE 捕获脚本 |
+| [current/Docs/README_ZH.txt](current/Docs/README_ZH.txt) | 简体中文纯文本部署说明，继续保留 |
+| [current/Docs/README_EN.txt](current/Docs/README_EN.txt) | 英文纯文本部署说明 |
+| [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | 已处理的问题与仍需实机验证的项目 |
+| [docs/TEST_CHECKLIST.md](docs/TEST_CHECKLIST.md) | 测试清单 |
+| [docs/FIX_LOG_2026-11-27.md](docs/FIX_LOG_2026-11-27.md) | 修订记录 |
+| [tests/test_static.py](tests/test_static.py) | 静态检查 |
+| [archive/deployment-packages/](archive/deployment-packages/) | 历史部署包，供回滚和比对 |
+| [archive/Windows-8.1-registry/](archive/Windows-8.1-registry/) | 此前 Windows 8.1 注册表文件备份 |
+
+`SHA256SUMS.txt` 仅记录未修改的历史归档文件校验值。GitHub 的源码提交历史可用于核对当前脚本版本。
+
+---
+
+## 安全与支持说明
+
+本项目是个人怀旧系统部署方案，不是微软官方 OEM 一键恢复工具。Windows 7 已结束安全支持，建议仅在可信或隔离的局域网环境使用，避免暴露管理服务、在其中操作敏感账户或依赖其承担重要数据的唯一存储职责。
+
+**开始正式使用前，请先完成 UEFI 启动、磁盘分区、审计模式、一次性 WinPE 启动、ImageX 捕获、F8 恢复以及外部整盘恢复测试。** 详见 [已知问题与验证事项](docs/KNOWN_ISSUES.md)。
