@@ -12,7 +12,7 @@ $builder=Join-Path $windows7 'current\Build\00_Prepare_Files_For_UltraISO.cmd'
 foreach($path in @($builder,(Join-Path $hdhr 'main.py'),(Join-Path $hdhr 'hdhr_proxy\config.py'),(Join-Path $integration 'Install-HDHRProxy-Win7.ps1'))){
     if(!(Test-Path -LiteralPath $path -PathType Leaf)){Fail ('Missing source file: '+$path)}
 }
-foreach($name in @('python-3.8.10-amd64.exe','ffmpeg.exe','ffprobe.exe','config.json')){
+foreach($name in @('python-3.8.10-amd64.exe','ffmpeg.exe','ffprobe.exe','ndp48-x86-x64-allos-enu.exe','epg123Setup_v1.8.4.3.exe','config.json')){
     if(!(Test-Path -LiteralPath (Join-Path $assets $name) -PathType Leaf)){Fail ('Offline installation asset missing: offline-assets\'+$name)}
 }
 if(Test-Path -LiteralPath $stage){Fail ('Previous staging directory exists. Review before moving it: '+$stage)}
@@ -74,7 +74,7 @@ if([string]::IsNullOrWhiteSpace($url)){
 Write-Host '[3/4] Adding offline dependencies and Win7-compatible installer...'
 $third=Join-Path $destFactory 'ThirdParty'
 $null=New-Item -ItemType Directory -Path $third -Force
-foreach($name in @('python-3.8.10-amd64.exe','ffmpeg.exe','ffprobe.exe')){Copy-Item (Join-Path $assets $name) (Join-Path $third $name) -Force}
+foreach($name in @('python-3.8.10-amd64.exe','ffmpeg.exe','ffprobe.exe','ndp48-x86-x64-allos-enu.exe','epg123Setup_v1.8.4.3.exe')){Copy-Item (Join-Path $assets $name) (Join-Path $third $name) -Force}
 if(Test-Path (Join-Path $assets 'Windows6.1-KB3063858-x64.msu')){Copy-Item (Join-Path $assets 'Windows6.1-KB3063858-x64.msu') (Join-Path $third 'Windows6.1-KB3063858-x64.msu') -Force}
 foreach($name in @('Install-HDHRProxy-Win7.ps1','Validate-HDHRProxy-Core-Win7.py','Launch-HDHRProxy-Win7.vbs')){Copy-Item (Join-Path $integration $name) (Join-Path $destFactory $name) -Force}
 # Win7 Python 3.8 is installed without modifying PATH, so use dedicated Win7 batch wrappers.
