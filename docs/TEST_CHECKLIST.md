@@ -1,0 +1,13 @@
+# 测试检查清单（未执行）
+
+- [ ] 重新制作 UltraISO 合盘 ISO，确认启动映像和容量
+- [ ] 在测试设备上 UEFI 从 DVD DL 成功启动 Win7 安装程序
+- [ ] 检查 GPT、100 MiB ESP、128 MiB MSR、Windows 分区
+- [ ] 检查所有分区的 `StartingOffset` 可以被 1048576 整除
+- [ ] 安装结束自动进入 Audit Mode
+- [ ] WinRE/Recovery 准备步骤无报错
+- [ ] 完成所有驱动安装后，运行桌面继续脚本
+- [ ] Sysprep 返回 OOBE，专用 WinPE 完成离线捕获
+- [ ] 恢复分区隐藏且可从 WinRE 访问
+- [ ] 完整出厂恢复测试通过：从已创建用户的系统还原到驱动已安装的首次 OOBE
+- [ ] 外部完整磁盘备份恢复测试通过

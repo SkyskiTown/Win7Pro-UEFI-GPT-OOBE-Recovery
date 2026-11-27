@@ -1,0 +1,10 @@
+# 仅屏蔽本地临时和输出文件，归档 ZIP 是有意纳入 Git 的
+.DS_Store
+Thumbs.db
+*.tmp
+*.log
+*.iso
+*.wim
+*.vhd
+*.vhdx
+.local/
