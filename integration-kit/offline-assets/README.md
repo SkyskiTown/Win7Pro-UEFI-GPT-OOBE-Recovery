@@ -1,6 +1,6 @@
 # Windows 7 + HDHRProxy 一体化部署：唯一依赖版本
 
-**目标电脑：Windows 7 Professional SP1 x64（原生 MCE）。PowerShell 最低 2.0，系统自带即可，不要另装 WMF 5.1。**
+**目标电脑：Windows 7 Professional SP1 x64（原生 MCE）。PowerShell 2.0（最低），系统自带即可，不要另装 WMF 5.1。**
 
 | 软件 | 统一部署版本 | 来源与安装位置 |
 | --- | --- | --- |
