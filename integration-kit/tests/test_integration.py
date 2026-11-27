@@ -101,6 +101,25 @@ def test_canonical_source_pinning():
     assert 'installer\\win7_tasks.ps1' in build
     assert 'win7_job.py' in build
 
+
+def test_single_win7_dependency_baseline():
+    builder = read('build/Prepare-UltraISO.ps1')
+    installer = read('integration/Install-HDHRProxy-Win7.ps1')
+    version = read('VERSION_REQUIREMENTS.md')
+    for name in ('python-3.8.10-amd64.exe', 'ndp48-x86-x64-allos-enu.exe',
+                 'epg123Setup_v1.8.4.3.exe', 'ffmpeg.exe', 'ffprobe.exe'):
+        assert name in builder, name
+        assert name in installer, name
+    assert '528040' in installer and '528040' in version
+    assert '1.8.4.3' in installer and '1.8.4.3' in version
+    assert '7.0.1' in installer and '7.0.1' in version
+    assert 'PowerShell 2.0' in installer and 'PowerShell' in version
+    assert 'WMF 5.1' not in installer
+    assert 'win7_preflight.py' in installer
+    assert 'PowerShell 2.0' in read('README.md')
+    assert 'PowerShell 2.0' in read('offline-assets/README.md')
+
+
 if __name__ == '__main__':
     for name, fn in sorted(globals().items()):
         if name.startswith('test_') and callable(fn):
