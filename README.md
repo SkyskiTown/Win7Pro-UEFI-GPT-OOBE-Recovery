@@ -72,9 +72,12 @@ C:\Win7AIKSource
 ```text
 C:\Win7AIKSource\StartCD.exe
 C:\Win7AIKSource\x64\StartCD.exe
+C:\Win7AIKSource\wAIKAMD64.msi
+C:\Win7AIKSource\x64\wAIKAMD64.msi
+C:\Win7AIKSource\amd64\wAIKAMD64.msi
 ```
 
-如果 `StartCD.exe` 在 `x64` 子目录内，**保留原有目录结构，不要单独移动或复制这个 EXE**。准备脚本会检查上述两个位置，并把整个 `C:\Win7AIKSource` 复制到光盘 `AIK` 目录；生成后的路径相应为 `AIK\x64\StartCD.exe`。
+如果 `StartCD.exe` 不存在，但有 `wAIKAMD64.msi`，可以使用对应的 MSI 安装 Windows 7 AIK（需保留 CAB 等配套文件）。**不需要补造 `StartCD.exe`**。准备脚本会检查上述位置，并把 `C:\Win7AIKSource` 的原有完整目录结构复制到光盘 `AIK` 目录。
 
 注意：`StartCD.exe` 的位置本身不能证明安装介质是 Windows 7 AIK。还需确认制作电脑安装后存在 AIK 的 `copype.cmd` 与 `Tools\amd64\imagex.exe`。不要仅把 AIK 的 ISO 文件复制到这个目录。
 

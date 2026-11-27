@@ -3,7 +3,15 @@ setlocal EnableExtensions
 set "STAGE=C:\Win7UltraISO_Additions"
 if not exist "%STAGE%\Autounattend.xml" goto FAIL
 if not exist "%STAGE%\Win7MergedDisc.tag" goto FAIL
-if not exist "%STAGE%\AIK\StartCD.exe" if not exist "%STAGE%\AIK\x64\StartCD.exe" goto FAIL
+set "AIKENTRY="
+for %%F in (
+ "%STAGE%\AIK\StartCD.exe"
+ "%STAGE%\AIK\x64\StartCD.exe"
+ "%STAGE%\AIK\wAIKAMD64.msi"
+ "%STAGE%\AIK\x64\wAIKAMD64.msi"
+ "%STAGE%\AIK\amd64\wAIKAMD64.msi"
+) do if exist "%%~fF" set "AIKENTRY=%%~fF"
+if not defined AIKENTRY goto FAIL
 if not exist "%STAGE%\sources\$OEM$\$1\FactoryAutomation\CapturePE.wim" goto FAIL
 if not exist "%STAGE%\sources\$OEM$\$1\FactoryAutomation\boot.sdi" goto FAIL
 if not exist "%STAGE%\sources\$OEM$\$1\FactoryAutomation\AuditInitialize.ps1" goto FAIL

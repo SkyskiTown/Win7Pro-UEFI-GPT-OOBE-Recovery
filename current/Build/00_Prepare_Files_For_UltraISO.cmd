@@ -12,10 +12,17 @@ set "WAIK=%ProgramFiles%\Windows AIK"
 if not exist "%WAIK%\Tools\PETools\copype.cmd" set "WAIK=%ProgramFiles(x86)%\Windows AIK"
 set "IMGX=%WAIK%\Tools\amd64\imagex.exe"
 set "COPYPE=%WAIK%\Tools\PETools\copype.cmd"
-set "AIKSTART=%AIKSRC%\StartCD.exe"
-if not exist "%AIKSTART%" set "AIKSTART=%AIKSRC%\x64\StartCD.exe"
-if not exist "%AIKSTART%" goto ERROR_INPUT
-echo AIK source entry: %AIKSTART%
+REM StartCD.exe is only a launcher; wAIKAMD64.msi can also identify valid AIK media.
+set "AIKENTRY="
+for %%F in (
+ "%AIKSRC%\StartCD.exe"
+ "%AIKSRC%\x64\StartCD.exe"
+ "%AIKSRC%\wAIKAMD64.msi"
+ "%AIKSRC%\x64\wAIKAMD64.msi"
+ "%AIKSRC%\amd64\wAIKAMD64.msi"
+) do if exist "%%~fF" set "AIKENTRY=%%~fF"
+if not defined AIKENTRY goto ERROR_INPUT
+echo AIK source evidence: %AIKENTRY%
 if not exist "%IMGX%" goto ERROR_INPUT
 if not exist "%COPYPE%" goto ERROR_INPUT
 if not exist "%PAYLOAD%\Autounattend.xml" goto ERROR_INPUT
@@ -83,7 +90,7 @@ echo NO ISO HAS BEEN CREATED BY THIS SCRIPT.
 exit /b 0
 :ERROR_INPUT
 echo ERROR: Windows 7 AIK must be installed on PREP PC, and its extracted CD files must be at %AIKSRC%.
-echo Supported AIK entry locations: %AIKSRC%\StartCD.exe or %AIKSRC%\x64\StartCD.exe.
+echo Accepted AIK installer: StartCD.exe or wAIKAMD64.msi in root, x64 or amd64.
 echo Required: ImageX and WinPE tools from installed Windows 7 AIK; preserve the extracted directory tree.
 exit /b 1
 :ERROR_MOUNT

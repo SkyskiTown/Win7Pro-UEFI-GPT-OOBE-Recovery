@@ -19,6 +19,8 @@ def test():
     verify=cmd(B/'01_Verify_Staging_For_UltraISO.cmd')
     assert '%AIKSRC%\\x64\\StartCD.exe' in build
     assert '%STAGE%\\AIK\\x64\\StartCD.exe' in verify
+    assert '%AIKSRC%\\wAIKAMD64.msi' in build
+    assert '%STAGE%\\AIK\\wAIKAMD64.msi' in verify
     audit=ps('AuditInitialize.ps1')
     cont=ps('ContinueAfterDrivers.ps1')
     cap=cmd(P/'FactoryCapture.cmd')
