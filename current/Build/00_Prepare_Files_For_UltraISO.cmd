@@ -12,7 +12,10 @@ set "WAIK=%ProgramFiles%\Windows AIK"
 if not exist "%WAIK%\Tools\PETools\copype.cmd" set "WAIK=%ProgramFiles(x86)%\Windows AIK"
 set "IMGX=%WAIK%\Tools\amd64\imagex.exe"
 set "COPYPE=%WAIK%\Tools\PETools\copype.cmd"
-if not exist "%AIKSRC%\StartCD.exe" goto ERROR_INPUT
+set "AIKSTART=%AIKSRC%\StartCD.exe"
+if not exist "%AIKSTART%" set "AIKSTART=%AIKSRC%\x64\StartCD.exe"
+if not exist "%AIKSTART%" goto ERROR_INPUT
+echo AIK source entry: %AIKSTART%
 if not exist "%IMGX%" goto ERROR_INPUT
 if not exist "%COPYPE%" goto ERROR_INPUT
 if not exist "%PAYLOAD%\Autounattend.xml" goto ERROR_INPUT
@@ -80,7 +83,8 @@ echo NO ISO HAS BEEN CREATED BY THIS SCRIPT.
 exit /b 0
 :ERROR_INPUT
 echo ERROR: Windows 7 AIK must be installed on PREP PC, and its extracted CD files must be at %AIKSRC%.
-echo Required: ImageX and WinPE tools from installed AIK; original AIK directory for merging.
+echo Supported AIK entry locations: %AIKSRC%\StartCD.exe or %AIKSRC%\x64\StartCD.exe.
+echo Required: ImageX and WinPE tools from installed Windows 7 AIK; preserve the extracted directory tree.
 exit /b 1
 :ERROR_MOUNT
 echo ERROR: PE WIM is still mounted. Discard mounted image using ImageX /unmount, then inspect.

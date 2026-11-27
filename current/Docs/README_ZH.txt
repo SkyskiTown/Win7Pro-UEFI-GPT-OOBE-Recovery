@@ -10,7 +10,7 @@ Windows 7 提供 WinRE（Winre.wim）。Windows AIK 提供 WinPE 3.0、ImageX �
 光盘根目录保留 Windows 7 原始文件、Autounattend.xml、Win7MergedDisc.tag；AIK 原版文件位于 AIK 目录，额外恢复脚本位于 sources\$OEM$ 中。
 
 二、制作电脑
-1. 安装 Windows 7 AIK，把原版 AIK 光盘真实文件全部解压到 C:\Win7AIKSource，确认有 StartCD.exe。
+1. 安装 Windows 7 AIK，把原版 AIK 光盘真实文件全部解压到 C:\Win7AIKSource。StartCD.exe 可位于根目录或 x64 子目录（C:\Win7AIKSource\x64\StartCD.exe）；不需要移动它，脚本会识别两种位置并完整保留 AIK 目录结构。还须确认安装后存在 ImageX 和 copype.cmd。
 2. 以管理员身份运行 Build\00_Prepare_Files_For_UltraISO.cmd，输出目录为 C:\Win7UltraISO_Additions。
 3. 执行 Build\01_Verify_Staging_For_UltraISO.cmd，确认准备目录包含必要文件。
 4. 用 UltraISO 打开原版 UEFI 可启动的 Windows 7 Professional SP1 x64 ISO。

@@ -5,7 +5,7 @@ STATUS: Static fixes applied. NOT validated end-to-end on Windows 7 UEFI hardwar
 This is a destructive single-disk deployment; keep a complete offline disk backup.
 
 Preparation:
-1. Install Windows 7 AIK, extract its original disc directory to C:\Win7AIKSource (StartCD.exe required).
+1. Install Windows 7 AIK and extract its original disc directory to C:\Win7AIKSource. StartCD.exe may be at the root or in x64\StartCD.exe. Preserve its original directory structure; both layouts are accepted. Also verify installed AIK ImageX and copype tools.
 2. Run Build\00_Prepare_Files_For_UltraISO.cmd, then Build\01_Verify_Staging_For_UltraISO.cmd.
 3. Open the ORIGINAL UEFI-bootable Windows 7 Professional SP1 x64 ISO in UltraISO.
 4. MERGE the contents of C:\Win7UltraISO_Additions into the original ISO. Keep its original EFI boot catalog, sources\install.wim, setup.exe and support files.

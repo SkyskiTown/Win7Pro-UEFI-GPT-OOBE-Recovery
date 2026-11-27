@@ -16,6 +16,9 @@ def test():
     assert xml.find('.//a:Reseal/a:Mode',ns).text == 'Audit'
     assert xml.find('.//a:WillWipeDisk',ns).text == 'true'
     build=cmd(B/'00_Prepare_Files_For_UltraISO.cmd')
+    verify=cmd(B/'01_Verify_Staging_For_UltraISO.cmd')
+    assert '%AIKSRC%\\x64\\StartCD.exe' in build
+    assert '%STAGE%\\AIK\\x64\\StartCD.exe' in verify
     audit=ps('AuditInitialize.ps1')
     cont=ps('ContinueAfterDrivers.ps1')
     cap=cmd(P/'FactoryCapture.cmd')
