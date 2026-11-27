@@ -20,9 +20,50 @@ $os = Get-WmiObject Win32_OperatingSystem
 if (!$os -or $os.Version -notmatch '^6\.1\.' -or $os.OSArchitecture -notmatch '64') { Fail 'Requires Windows 7 x64.' }
 $required = @('main.py', 'unified_runtime.py', 'runtime_common.py', 'epg_schedule.py', 'epg\auto_epg.py', 'epg\mxf_names.py', 'epg\mapping_1959.csv', 'config.json')
 foreach ($p in $required) { if (!(Test-Path (Join-Path $root $p))) { Fail ('Required project file is missing: ' + $p) } }
-foreach ($p in @('python-3.8.10-amd64.exe', 'ffmpeg.exe', 'ffprobe.exe')) {
+foreach ($p in @('python-3.8.10-amd64.exe', 'ffmpeg.exe', 'ffprobe.exe', 'ndp48-x86-x64-allos-enu.exe', 'epg123Setup_v1.8.4.3.exe')) {
     if (!(Test-Path (Join-Path $assets $p))) { Fail ('Offline dependency is missing: ' + $p) }
 }
+# One pinned baseline for both repositories. Win7 uses its native PowerShell 2.0.
+if ($PSVersionTable.PSVersion.Major -lt 2) { Fail 'Requires Windows PowerShell 2.0.' }
+$netKey = 'HKLM:\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full'
+$net = Get-ItemProperty -LiteralPath $netKey -ErrorAction SilentlyContinue
+if (!$net -or [int]$net.Release -lt 528040) {
+    Write-Host 'Installing offline .NET Framework 4.8.'
+    $netSetup = Join-Path $assets 'ndp48-x86-x64-allos-enu.exe'
+    $netProcess = Start-Process -FilePath $netSetup -ArgumentList @('/q','/norestart') -Wait -PassThru
+    if ($netProcess.ExitCode -eq 3010) { Fail '.NET 4.8 requires restart. Reboot into Audit Mode, then run AuditStart.cmd again.' }
+    if ($netProcess.ExitCode -ne 0) { Fail ('The .NET 4.8 installer failed: '+$netProcess.ExitCode+'. Check Windows 7 SHA-2 prerequisites.') }
+    $net = Get-ItemProperty -LiteralPath $netKey -ErrorAction SilentlyContinue
+    if (!$net -or [int]$net.Release -lt 528040) { Fail '.NET 4.8 version check failed.' }
+}
+$epgClient = $null
+$epgRoots = @($env:ProgramFiles, [Environment]::GetEnvironmentVariable('ProgramFiles(x86)'))
+foreach ($folder in $epgRoots) {
+    if ($folder) {
+        $candidate = Join-Path $folder 'epg123\epg123Client.exe'
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) { $epgClient = $candidate; break }
+    }
+}
+if (!$epgClient) {
+    Write-Host 'Installing EPG123 1.8.4.3 Client Only.'
+    $epgSetup = Join-Path $assets 'epg123Setup_v1.8.4.3.exe'
+    $epgResult = Start-Process -FilePath $epgSetup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/TYPE=client') -Wait -PassThru
+    if ($epgResult.ExitCode -ne 0) { Fail ('EPG123 Client Only setup failed: '+$epgResult.ExitCode) }
+    foreach ($folder in $epgRoots) {
+        if ($folder) {
+            $candidate = Join-Path $folder 'epg123\epg123Client.exe'
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) { $epgClient = $candidate; break }
+        }
+    }
+    if (!$epgClient) { Fail 'EPG123 Client Only executable missing after installation.' }
+}
+$epgInfo = (Get-Item -LiteralPath $epgClient).VersionInfo
+$epgProduct = [string]$epgInfo.ProductVersion
+$epgFile = [string]$epgInfo.FileVersion
+if ($epgProduct -notmatch '^1\.8\.4\.3(?:\.|$)' -and $epgFile -notmatch '^1\.8\.4\.3(?:\.|$)') {
+    Fail ('Cannot confirm pinned EPG123 1.8.4.3 version: '+$epgProduct+' / '+$epgFile)
+}
+
 # Idempotent during repeated Audit logons: avoid reinstalling or rewriting the task.
 if (Test-Path $marker) {
     foreach ($p in @($python, $pythonw, (Join-Path $root 'ffmpeg.exe'), (Join-Path $root 'ffprobe.exe'))) {
@@ -72,6 +113,10 @@ foreach ($p in @('ffmpeg.exe', 'ffprobe.exe')) {
     $result = Start-Process -FilePath $dst -ArgumentList '-version' -Wait -PassThru -RedirectStandardOutput (Join-Path $logs ($p + '.version.txt')) -RedirectStandardError (Join-Path $logs ($p + '.stderr.txt'))
     if ($result.ExitCode -ne 0) { Fail ($p + ' could not execute on this Windows 7 installation.') }
 }
+# Verify that the FFmpeg/FFprobe 7.0.1 pair can encode on this Win7 OS.
+if (!(Test-Path (Join-Path $root 'win7_preflight.py'))) { Fail 'FFmpeg version/codec preflight module missing.' }
+& $python (Join-Path $root 'win7_preflight.py') (Join-Path $root 'ffmpeg.exe') (Join-Path $root 'ffprobe.exe')
+if ($LASTEXITCODE -ne 0) { Fail 'FFmpeg/FFprobe 7.0.1 codec smoke test failed on this Windows 7 system.' }
 Write-Host 'Compiling and validating the complete proxy and EPG Python 3.8 code.'
 & $python -m compileall -q $root
 if ($LASTEXITCODE -ne 0) { Fail 'Python 3.8 compileall failed.' }
