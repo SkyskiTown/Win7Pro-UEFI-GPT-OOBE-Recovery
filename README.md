@@ -8,6 +8,8 @@
 >
 > **数据安全：** `Autounattend.xml` 配有 `WillWipeDisk=true`，安装程序会清空 **Disk 0** 的全部现有分区和数据。请先制作可从外部介质恢复的完整磁盘备份，确保磁盘 0 就是目标硬盘，再使用此部署光盘。
 
+**最新回归测试：** Linux 与 Windows 各 32 项源码检查通过，Windows CMD 模拟目录测试 7 组通过，PowerShell 语法解析 2 份通过。**Win7 实机安装及恢复仍未验收。** 详细结果见 [2026-12-02 测试报告](docs/REGRESSION_REPORT_2026-12-02.md)。
+
 ## 1. 预期结果与完整流程
 
 1. 从 DVD DL 以 **UEFI 模式**启动 Windows 7 安装程序。
