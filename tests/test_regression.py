@@ -1,0 +1,260 @@
+"""Non-destructive regression tests for the Windows 7 factory-deployment source.
+
+These validate configuration relationships and safety sequencing. They DO NOT
+invoke Windows Setup, DiskPart, Sysprep, ImageX or reagentc.
+"""
+from pathlib import Path
+import re
+import unittest
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[1]
+P = ROOT / "current" / "Payload"
+B = ROOT / "current" / "Build"
+NS = {"w": "urn:schemas-microsoft-com:unattend"}
+
+
+def source(path):
+    return path.read_text(encoding="utf-8-sig")
+
+
+def exe_lines(path):
+    return source(path).replace("\r\n", "\n").splitlines()
+
+
+class Configuration(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.answer = ET.parse(P / "Autounattend.xml").getroot()
+        cls.oobe = ET.parse(P / "OOBE_Unattend.xml").getroot()
+
+    def test_answer_structure(self):
+        self.assertEqual(self.answer.tag, "{urn:schemas-microsoft-com:unattend}unattend")
+        passes = [p.get("pass") for p in self.answer.findall("w:settings", NS)]
+        self.assertEqual(passes, ["windowsPE", "oobeSystem", "auditUser"])
+
+    def test_wipes_only_declared_disk_zero(self):
+        disk = self.answer.find(".//w:DiskConfiguration/w:Disk", NS)
+        self.assertEqual(disk.findtext("w:DiskID", namespaces=NS), "0")
+        self.assertEqual(disk.findtext("w:WillWipeDisk", namespaces=NS), "true")
+
+    def test_partition_layout_and_order(self):
+        partitions = self.answer.findall(".//w:CreatePartitions/w:CreatePartition", NS)
+        self.assertEqual(len(partitions), 3)
+        self.assertEqual([(p.findtext("w:Order", namespaces=NS),
+                           p.findtext("w:Type", namespaces=NS))
+                          for p in partitions],
+                         [("1", "EFI"), ("2", "MSR"), ("3", "Primary")])
+        self.assertEqual(partitions[0].findtext("w:Size", namespaces=NS), "100")
+        self.assertEqual(partitions[1].findtext("w:Size", namespaces=NS), "128")
+        self.assertEqual(partitions[2].findtext("w:Extend", namespaces=NS), "true")
+
+    def test_filesystem_and_os_target(self):
+        mods = self.answer.findall(".//w:ModifyPartitions/w:ModifyPartition", NS)
+        self.assertEqual([(m.findtext("w:PartitionID", namespaces=NS),
+                           m.findtext("w:Format", namespaces=NS))
+                          for m in mods], [("1", "FAT32"), ("3", "NTFS")])
+        self.assertEqual(self.answer.findtext(".//w:InstallTo/w:DiskID", namespaces=NS), "0")
+        self.assertEqual(self.answer.findtext(".//w:InstallTo/w:PartitionID", namespaces=NS), "3")
+
+    def test_professional_selection_and_oobe(self):
+        self.assertEqual(self.answer.findtext(".//w:MetaData/w:Value", namespaces=NS),
+                         "Windows 7 PROFESSIONAL")
+        self.assertEqual(self.answer.findtext(".//w:Reseal/w:Mode", namespaces=NS), "Audit")
+        self.assertEqual(self.oobe.findtext(".//w:Reseal/w:Mode", namespaces=NS), "OOBE")
+
+    def test_audit_entrypoint_and_file(self):
+        command = self.answer.findtext(".//w:RunSynchronousCommand/w:Path", namespaces=NS)
+        self.assertEqual(command.lower(), r"cmd.exe /c c:\factoryautomation\auditstart.cmd")
+        self.assertTrue((P / "AuditStart.cmd").is_file())
+
+
+class BuildAndStaging(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.build = source(B / "00_Prepare_Files_For_UltraISO.cmd")
+        cls.verify = source(B / "01_Verify_Staging_For_UltraISO.cmd")
+
+    def test_only_ultraiso_for_authoring(self):
+        self.assertIn("ULTRAISO", self.build)
+        self.assertNotIn("oscdimg", self.build.lower())
+        self.assertIn("MERGE sources FOLDER", self.build)
+
+    def test_aik_source_variants(self):
+        for rel in ("StartCD.exe", r"x64\StartCD.exe", "wAIKAMD64.msi",
+                    r"x64\wAIKAMD64.msi", r"amd64\wAIKAMD64.msi"):
+            self.assertIn(rel.lower(), self.build.lower())
+            self.assertIn(rel.lower(), self.verify.lower())
+        self.assertIn("if not defined AIKENTRY goto ERROR_INPUT", self.build)
+        self.assertIn("if not defined AIKENTRY goto FAIL", self.verify)
+
+    def test_winpe_prerequisites(self):
+        for token in ("copype.cmd", "imagex.exe", "winpe.wim",
+                      "CapturePE.wim", r"ISO\boot\boot.sdi", "startnet.cmd",
+                      "FactoryCapture.cmd"):
+            self.assertIn(token.lower(), self.build.lower())
+        self.assertIn("/mountrw", self.build)
+        self.assertIn("/unmount /commit", self.build)
+
+    def test_stages_all_audit_dependencies(self):
+        for f in ("AuditStart.cmd", "AuditInitialize.ps1", "Continue_After_Drivers.cmd",
+                  "ContinueAfterDrivers.ps1", "OOBE_Unattend.xml"):
+            self.assertIn(f, self.build)
+            self.assertTrue((P / f).exists())
+        self.assertIn(r'sources\$OEM$\$1\FactoryAutomation', self.build)
+        self.assertIn("Win7MergedDisc.tag", self.build)
+        self.assertIn("Win7MergedDisc.tag", self.verify)
+
+    def test_checks_robocopy_errorlevel(self):
+        self.assertIn("if errorlevel 8 goto ERROR_COPY", self.build)
+        self.assertIn("if exist", self.build)
+        self.assertIn("if not exist", self.verify)
+
+    def test_staging_check_is_read_only(self):
+        self.assertNotRegex(self.verify.lower(), r"\bdiskpart\b|\bformat\b|\bsysprep\b")
+        self.assertNotIn("del /", self.verify.lower())
+
+
+class AuditPhase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.audit = source(P / "AuditInitialize.ps1")
+        cls.start = source(P / "AuditStart.cmd")
+
+    def test_desktop_continuation(self):
+        self.assertIn("驱动安装完成后继续.cmd", self.audit)
+        self.assertIn("Continue_After_Drivers.cmd", self.audit)
+        self.assertIn("AuditInitialize.ps1", self.start)
+
+    def test_disc_and_image_preflight_before_shrink(self):
+        i = self.audit.index("Win7MergedDisc.tag")
+        j = self.audit.index("shrink desired=32768")
+        self.assertLess(i, j)
+        self.assertIn("sources\\install.wim", self.audit)
+        self.assertIn("Get-WmiObject Win32_DiskDrive", self.audit)
+        self.assertIn("Expected exactly one physical disk", self.audit)
+
+    def test_shrink_and_recovery_creation(self):
+        self.assertIn("shrink desired=32768 minimum=32768", self.audit)
+        self.assertIn("create partition primary", self.audit)
+        self.assertNotIn("align=1024", self.audit)
+        self.assertIn("label=FACTORYREC", self.audit)
+        self.assertIn("assign letter=R", self.audit)
+
+    def test_idempotency_guard(self):
+        self.assertIn("shrink.started", self.audit)
+        self.assertLess(self.audit.index("shrink.started"), self.audit.index("shrink desired=32768"))
+        self.assertIn("audit.ready", self.audit)
+        self.assertIn("Remove-Item (Join-Path $log 'shrink.started')", self.audit)
+
+    def test_offset_and_partition_count(self):
+        self.assertIn("1048576", self.audit)
+        self.assertIn("Expected 3 initial GPT partitions", self.audit)
+        self.assertIn("After create expected 4 partitions", self.audit)
+
+    def test_recovery_materials(self):
+        for material in ("CapturePE.wim", "boot.sdi", "Winre.wim", "install.wim"):
+            self.assertIn(material.lower(), self.audit.lower())
+        self.assertIn("reagentc.exe /setreimage", self.audit)
+        self.assertIn("reagentc.exe /setosimage", self.audit)
+        self.assertIn("reagentc.exe /enable", self.audit)
+
+    def test_targeted_error_path(self):
+        self.assertIn("exit /b %RC%", self.start)
+        self.assertIn("audit-console.txt", self.start)
+        self.assertNotIn("format C:", self.start.lower())
+
+
+class ContinueAndBoot(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.cont = source(P / "ContinueAfterDrivers.ps1")
+        cls.wrapper = source(P / "Continue_After_Drivers.cmd")
+
+    def test_resume_wrapper_targets_script(self):
+        self.assertIn("ContinueAfterDrivers.ps1", self.wrapper)
+        self.assertIn("continue-console.txt", self.wrapper)
+        self.assertIn("if not", self.wrapper)
+
+    def test_preflight_before_sysprep(self):
+        self.assertLess(self.cont.index("audit.ready"), self.cont.index("Sysprep.exe"))
+        self.assertIn("reboot pending", self.cont.lower())
+        self.assertIn("R:\\FACTORYREC.marker", self.cont)
+        self.assertIn("winload\\.efi", self.cont)
+
+    def test_duplicate_sealing_blocked(self):
+        self.assertIn("sealed.flag", self.cont)
+        self.assertIn("Sysprep /quit", self.cont)
+        self.assertNotIn("/generalize", self.cont.lower().replace("does not generalize", ""))
+
+    def test_private_ramdisk_option(self):
+        self.assertIn("Factory Capture RAMDisk Options", self.cont)
+        self.assertIn("'/device'", self.cont)
+        self.assertNotIn("'/set','{ramdiskoptions}'", self.cont)
+        self.assertIn("ramdisksdidevice", self.cont)
+
+    def test_sysprep_before_bcd_and_bootsequence(self):
+        self.assertLess(self.cont.index("Start-Process -FilePath 'C:\\Windows\\System32\\Sysprep"),
+                        self.cont.index("BCD @('/create'"))
+        self.assertLess(self.cont.index("BCD @('/bootsequence'"),
+                        self.cont.index("shutdown.exe /r /t 0"))
+        self.assertIn("winload.efi", self.cont)
+        self.assertIn("CapturePE.wim", self.cont)
+
+
+class CapturePhase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.cap = source(P / "FactoryCapture.cmd")
+        cls.start = source(P / "startnet.cmd")
+
+    def test_pe_startup(self):
+        self.assertLess(self.start.lower().index("wpeinit"),
+                        self.start.lower().index("factorycapture.cmd"))
+
+    def test_drive_mapping_and_markers(self):
+        for token in ("select disk 0", "select partition 3", "select partition 4",
+                      "assign letter=W", "assign letter=R", "FACTORYREC.marker"):
+            self.assertIn(token, self.cap)
+
+    def test_image_capture_and_verify(self):
+        self.assertIn("imagex.exe /capture", self.cap.lower())
+        self.assertIn("/compress maximum /verify", self.cap.lower())
+        self.assertIn("imagex.exe /info", self.cap.lower())
+        self.assertIn("install.new.wim", self.cap)
+        self.assertLess(self.cap.index("/info R:\\RecoveryImage\\install.new.wim"),
+                        self.cap.index("move R:\\RecoveryImage\\install.wim"))
+
+    def test_capture_before_hide(self):
+        self.assertLess(self.cap.index("factory-capture-success.txt"),
+                        self.cap.index("set id=de94bba4-06d1-4d40-a16a-bfd50179d6ac"))
+        self.assertIn("gpt attributes=0x8000000000000001", self.cap)
+
+    def test_no_destructive_restore_during_capture(self):
+        self.assertNotRegex(self.cap.lower(), r"\bformat\s+w:")
+        self.assertNotRegex(self.cap.lower(), r"\bclean\s+all\b")
+        self.assertNotIn("imagex.exe /apply", self.cap.lower())
+
+    def test_fail_path_exists(self):
+        self.assertIn("goto FAIL", self.cap)
+        self.assertIn(":FAIL", self.cap)
+        self.assertIn("cmd.exe", self.cap)
+        self.assertIn("X:\\HideFactory.log", self.cap)
+
+
+class Documentation(unittest.TestCase):
+    def test_readme_is_chinese_and_has_safety_warning(self):
+        readme = source(ROOT / "README.md")
+        self.assertIn("中文", readme)
+        self.assertIn("WillWipeDisk=true", readme)
+        self.assertIn("UltraISO", readme)
+        self.assertIn("实机", readme)
+
+    def test_historical_sources_preserved(self):
+        archives = list((ROOT / "archive" / "deployment-packages").glob("*.zip"))
+        self.assertGreaterEqual(len(archives), 9)
+        self.assertTrue((ROOT / "SHA256SUMS.txt").is_file())
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

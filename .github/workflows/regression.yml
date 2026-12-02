@@ -1,0 +1,34 @@
+name: Non-destructive regression checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  linux-analysis:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Cross-file deployment regression suite
+        run: python -m unittest discover -s tests -p "test_regression.py" -v
+
+  windows-smoke:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Cross-file deployment regression suite
+        shell: pwsh
+        run: python -m unittest discover -s tests -p "test_regression.py" -v
+      - name: Parse PowerShell source without running it
+        shell: powershell
+        run: '& .\tests\parse_powershell.ps1'
+      - name: Exercise CMD staging verifier on synthetic files
+        shell: pwsh
+        run: python -m unittest discover -s tests -p "run_windows_smoke.py" -v
