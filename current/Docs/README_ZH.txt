@@ -5,14 +5,24 @@
 版本状态：修复多处静态可确认的错误；未经 Windows 7 + TH67+ 实机端到端验证。正式覆盖重要数据之前必须先作外部整盘备份并验证恢复。
 
 一、组件分工
-Windows 7 提供 WinRE（Winre.wim）。Windows AIK 提供 WinPE 3.0、ImageX 等部署工具。
+Windows 7 提供 WinRE（Winre.wim）。Windows AIK 完整版提供 ImageX 等部署工具，SP1 补充包将 WinPE 基础映像更新至 3.1。本项目要求两者均安装，WinPE 3.1 实机捕获及恢复尚未验收。
 使用 UltraISO 打开原版 Windows 7 ISO，手动合并准备好的文件目录，不使用 oscdimg 生成 ISO，也不在 DVD 中嵌套 AIK.iso。
 光盘根目录保留 Windows 7 原始文件、Autounattend.xml、Win7MergedDisc.tag；AIK 原版文件位于 AIK 目录，额外恢复脚本位于 sources\$OEM$ 中。
 
 二、制作电脑
-1. 安装 Windows 7 AIK，把原版 AIK 光盘真实文件全部解压到 C:\Win7AIKSource。StartCD.exe 只是安装入口：如果位于 x64 子目录可保留原位置；如果没有 StartCD.exe，可通过原版 AIK 内的 wAIKAMD64.msi（根目录、x64 或 amd64）安装。制作脚本已兼容这些目录，并完整保留 AIK 原有文件。安装完后仍要检查 ImageX 和 copype.cmd。
+1. 在 Windows 7 SP1 x64 制作电脑下载两个简体中文 ISO：
+   AIK 完整版 KB3AIK_CN.iso (1.7 GB): https://www.microsoft.com/zh-cn/download/details.aspx?id=5753
+   SP1 补充包 waik_supplement_zh-cn.iso (1.4 GB): https://www.microsoft.com/zh-cn/download/details.aspx?id=5188
+   用 UltraISO 把原版 AIK 光盘真实文件全部解压到 C:\Win7AIKSource，运行 StartCD.exe 安装 AIK，保留默认安装路径 C:\Program Files\Windows AIK。StartCD.exe 只是安装入口：如果位于 x64 子目录可保留原位置；如果没有 StartCD.exe，可通过原版 AIK 内的 wAIKAMD64.msi（根目录、x64 或 amd64）安装。制作脚本已兼容这些目录，并完整保留 AIK 原有文件。安装完后仍要检查 ImageX 和 copype.cmd。
+   用 UltraISO 将补充包全部内容解压到 C:\Win7AIKSupplement，不要与 C:\Win7AIKSource 混合。以管理员身份打开 CMD，执行：
+   xcopy "C:\Win7AIKSupplement\*" "C:\Program Files\Windows AIK\Tools\PETools\" /ERDY
+   若 AIK 安装在其他位置，请替换目标路径。复制成功后检查基础映像：
+   dism /Get-WimInfo /WimFile:"C:\Program Files\Windows AIK\Tools\PETools\amd64\winpe.wim" /Index:1
+   必须显示 6.1.7601 (WinPE 3.1)，否则停止检查。补充包仅更新制作电脑，不需要另行复制到合并光盘；光盘 AIK 目录仍为完整原版 AIK 文件。
 2. 以管理员身份运行 Build\00_Prepare_Files_For_UltraISO.cmd，输出目录为 C:\Win7UltraISO_Additions。
-3. 执行 Build\01_Verify_Staging_For_UltraISO.cmd，确认准备目录包含必要文件。
+3. 执行 Build\01_Verify_Staging_For_UltraISO.cmd，确认准备目录包含必要文件。再以管理员身份运行 CMD：
+   dism /Get-WimInfo /WimFile:"C:\Win7UltraISO_Additions\sources\$OEM$\$1\FactoryAutomation\CapturePE.wim" /Index:1
+   必须显示 6.1.7601 才继续。准备脚本旧版提示可能仍写 WinPE 3.0，实际版本以 DISM 为准。
 4. 用 UltraISO 打开原版 UEFI 可启动的 Windows 7 Professional SP1 x64 ISO。
 5. 将 C:\Win7UltraISO_Additions 内的所有目录和文件合并到打开的 ISO 根目录（sources 子目录必须合并，不能替换）。
 6. 核对根目录有 Win7MergedDisc.tag、Autounattend.xml、AIK；核对原版 sources\install.wim 未被覆盖。
@@ -38,7 +48,7 @@ Windows 7 提供 WinRE（Winre.wim）。Windows AIK 提供 WinPE 3.0、ImageX �
 
 五、局限
 - Recovery 32 GiB 是自定义值；若系统镜像过大，自动捕获会因空间不足而停止。
-- 微软记录过部分 Windows 7/WinPE 3.0 环境下 ImageX 捕获失败；需针对错误修复，不能跳过校验。
+- 微软记录过部分 Windows 7/WinPE 3.0 环境下 ImageX 捕获失败；补充包更新 PE 不等于修复 ImageX；需针对错误修复，不能跳过校验。
 - UEFI 光盘启动项保留与否由 UltraISO 最终镜像决定，脚本无法替代光盘启动实测。
 - Windows 7 不保证原生 4Kn 磁盘启动；此方案针对 512n/512e。
 - 隐藏分区不等于备份。另存 EFI + Windows + Recovery 的外部完整磁盘镜像。

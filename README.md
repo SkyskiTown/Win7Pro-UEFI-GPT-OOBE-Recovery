@@ -32,14 +32,14 @@
 | 启动 | UEFI + GPT；确认以 UEFI 光驱启动项进入安装程序 |
 | 安装介质 | 一张容量足够的 **DVD DL**，由 UltraISO 编辑和刻录 |
 | 磁盘 | 目标电脑只有一块内部系统硬盘，安装目标为 **Disk 0** |
-| 部署工具 | **Windows 7 AIK**，在制作电脑上安装 |
+| 部署工具 | **Windows 7 AIK 完整版 + Windows 7 SP1 AIK 补充包**，在 Windows 7 SP1 x64 制作电脑上安装，使用 WinPE 3.1 |
 | AIK 光盘文件 | 提取为真实文件目录，放入合并光盘的 `AIK\` 文件夹 |
 | 制作电脑 | 能运行 Windows 7 AIK、ImageX 和 UltraISO 的 Windows 电脑 |
 | Recovery | 计划保留 **32 GiB**；空间不足会导致镜像捕获停止 |
 | 磁盘扇区 | 方案针对 512n / 512e；不将原生 4Kn 硬盘视为已支持 |
 | 恢复保障 | 事先做好外部完整磁盘备份，不以隐藏 Recovery 替代备份 |
 
-Windows 7 自带 `Winre.wim`。Windows AIK 主要用于 **制作 WinPE 3.0、调用 ImageX 和检查安装映像**，不是 WinRE 的唯一或主要来源。
+Windows 7 SP1 自带基于 WinPE 3.1 的 `Winre.wim`。本项目要求先安装 AIK 完整版，再应用 SP1 补充包，以生成 WinPE 3.1 捕获环境。ImageX 等工具仍来自 AIK 完整版；补充包并非独立安装程序。此要求是本项目的部署约定，不是微软对所有 SP1 部署的强制要求。WinPE 3.1 实机捕获与恢复尚未验收。
 
 ## 3. 分区规划
 
@@ -56,14 +56,18 @@ Windows 7 自带 `Winre.wim`。Windows AIK 主要用于 **制作 WinPE 3.0、调
 
 ## 4. 制作 Windows 7 + AIK 合并光盘
 
-### 4.1 准备安装资源
+### 4.1 下载并安装 AIK 完整版及 SP1 补充包
 
-在制作电脑上准备以下两套**原版**安装资源：
+使用 Windows 7 SP1 x64 制作电脑，准备原版 Windows 7 Professional SP1 x64 安装 ISO（保留其启动信息）、UltraISO，以及以下两个简体中文 ISO：
 
-- Windows 7 Professional SP1 x64 安装 ISO（必须保留其可启动 ISO 的启动信息）。
-- Windows 7 AIK 安装光盘，及已安装在制作电脑上的 Windows 7 AIK 工具。
+| 下载项目 | 文件名 | 微软官方下载 |
+| --- | --- | --- |
+| Windows 7 AIK 完整版（1.7 GB） | `KB3AIK_CN.iso` | [下载](https://www.microsoft.com/zh-cn/download/details.aspx?id=5753) |
+| Windows 7 SP1 AIK 补充包（1.4 GB） | `waik_supplement_zh-cn.iso` | [下载](https://www.microsoft.com/zh-cn/download/details.aspx?id=5188) |
 
-将 AIK 光盘的**全部真实文件和文件夹**提取到：
+#### 第一步：安装 AIK 完整版
+
+用 UltraISO 打开 `KB3AIK_CN.iso`，将其**全部真实文件和文件夹**提取到：
 
 ```text
 C:\Win7AIKSource
@@ -82,6 +86,28 @@ C:\Win7AIKSource\amd64\wAIKAMD64.msi
 如果 `StartCD.exe` 不存在，但有 `wAIKAMD64.msi`，可以使用对应的 MSI 安装 Windows 7 AIK（需保留 CAB 等配套文件）。**不需要补造 `StartCD.exe`**。准备脚本会检查上述位置，并把 `C:\Win7AIKSource` 的原有完整目录结构复制到光盘 `AIK` 目录。
 
 注意：`StartCD.exe` 的位置本身不能证明安装介质是 Windows 7 AIK。还需确认制作电脑安装后存在 AIK 的 `copype.cmd` 与 `Tools\amd64\imagex.exe`。不要仅把 AIK 的 ISO 文件复制到这个目录。
+
+运行原版 AIK 的 `StartCD.exe`，选择安装 Windows AIK，保留默认安装路径 `C:\Program Files\Windows AIK`。安装后保留 `C:\Win7AIKSource`，不要将补充包文件覆盖到该目录。
+
+#### 第二步：应用 SP1 AIK 补充包
+
+用 UltraISO 打开 `waik_supplement_zh-cn.iso`，将其全部内容提取到单独的 `C:\Win7AIKSupplement`（应直接包含补充包原有目录，不要多套一层 ISO 文件夹）。右键以管理员身份运行命令提示符（CMD），执行：
+
+```cmd
+xcopy "C:\Win7AIKSupplement\*" "C:\Program Files\Windows AIK\Tools\PETools\" /ERDY
+```
+
+若 AIK 安装在其他位置，请将命令中的目标路径替换为实际安装目录下的 `Tools\PETools`。补充包没有独立的安装程序；它用于更新已安装的 WinPE 文件。若复制报错，先解决错误再继续。
+
+检查 AMD64 WinPE 基础映像版本：
+
+```cmd
+dism /Get-WimInfo /WimFile:"C:\Program Files\Windows AIK\Tools\PETools\amd64\winpe.wim" /Index:1
+```
+
+版本应为 `6.1.7601`（WinPE 3.1）。如显示 `6.1.7600`，说明仍是 WinPE 3.0，请检查补充包复制位置和 AIK 实际路径，不要继续制作。
+
+**合并光盘中 `AIK\` 仍只保留完整的原版 AIK 安装文件。** SP1 补充包用于更新制作电脑，不另行复制到合并光盘；生成的 `CapturePE.wim` 会包含更新后的 PE 基础映像。请保留下载的两个 ISO 以备重新制作。
 
 ### 4.2 生成待合并文件
 
@@ -103,7 +129,13 @@ C:\Win7UltraISO_Additions
 current\Build\01_Verify_Staging_For_UltraISO.cmd
 ```
 
-该检查确认必要文件是否存在，**但无法验证原始 Windows 7 ISO、UEFI 光盘启动项、实际刻录容量或设备兼容性**。
+该检查确认必要文件是否存在，**但无法验证 PE 版本、原始 Windows 7 ISO、UEFI 光盘启动项、实际刻录容量或设备兼容性**。以管理员身份在 CMD 中再次确认最终生成的捕获映像：
+
+```cmd
+dism /Get-WimInfo /WimFile:"C:\Win7UltraISO_Additions\sources\$OEM$\$1\FactoryAutomation\CapturePE.wim" /Index:1
+```
+
+只有版本为 `6.1.7601` 才继续合并。现有准备脚本的控制台提示可能仍写着 WinPE 3.0；实际版本由安装后的基础映像决定，以 DISM 输出为准。
 
 如果脚本提示文件缺失、WinPE 挂载失败，或提示暂存目录已存在，应先检查原因。不要直接删除目录后忽略错误。
 
@@ -216,7 +248,7 @@ reagentc /info
 | 提示 `shrink.started` | 上次分区收缩过程可能被中断；先查看分区现状，禁止盲目重试 |
 | 桌面继续脚本失败 | `continue-console.txt`、未完成的重启、Sysprep 日志 |
 | WinPE 无法自动启动 | UEFI BCD 加载、WinPE WIM、`boot.sdi` 和内部分区路径 |
-| ImageX 捕获失败 | 专用 WinPE 中的 `capture.log`、Recovery 剩余空间和已知的 WinPE 3.0 ImageX 故障 |
+| ImageX 捕获失败 | 专用 WinPE 中的 `capture.log`、Recovery 剩余空间和微软记录的旧版 ImageX/WinPE 3.0 故障（升级 PE 不代表 ImageX 已修复） |
 | F8 恢复无效 | `reagentc /info`、WinRE 的 BCD 配置、恢复映像路径和 WinRE 向导支持情况 |
 
 失败时应先保存相关日志。**不要通过反复启动无人值守安装、反复运行 Sysprep 或手动删除恢复分区来尝试修复。**

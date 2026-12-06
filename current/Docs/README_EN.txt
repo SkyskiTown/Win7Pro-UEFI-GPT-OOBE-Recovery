@@ -5,8 +5,18 @@ STATUS: Static fixes applied. NOT validated end-to-end on Windows 7 UEFI hardwar
 This is a destructive single-disk deployment; keep a complete offline disk backup.
 
 Preparation:
-1. Install Windows 7 AIK and extract its original disc directory to C:\Win7AIKSource. StartCD.exe may be at the root or in x64\StartCD.exe. Preserve its original directory structure; both layouts are accepted. Also verify installed AIK ImageX and copype tools.
-2. Run Build\00_Prepare_Files_For_UltraISO.cmd, then Build\01_Verify_Staging_For_UltraISO.cmd.
+1. On a Windows 7 SP1 x64 preparation PC, download BOTH Microsoft ISO files (choose the matching language for both):
+   Windows 7 AIK full kit: https://www.microsoft.com/en-us/download/details.aspx?id=5753
+   Windows 7 SP1 AIK supplement: https://www.microsoft.com/en-us/download/details.aspx?id=5188
+   Extract the complete original AIK disc to C:\Win7AIKSource and install it using StartCD.exe (root or x64) or the original wAIKAMD64.msi (root, x64 or amd64). Preserve the source directory and default installation path C:\Program Files\Windows AIK. Verify installed ImageX and copype tools.
+   Extract the entire SP1 supplement to C:\Win7AIKSupplement separately. In an elevated CMD, run:
+   xcopy "C:\Win7AIKSupplement\*" "C:\Program Files\Windows AIK\Tools\PETools\" /ERDY
+   Adjust the target if AIK is installed elsewhere. After a successful copy, check the base image:
+   dism /Get-WimInfo /WimFile:"C:\Program Files\Windows AIK\Tools\PETools\amd64\winpe.wim" /Index:1
+   Require version 6.1.7601 (WinPE 3.1); stop if 6.1.7600 or an error appears. The supplement updates the prep PC only; the merged DVD AIK directory still contains the full original AIK disc files. WinPE 3.1 is a project requirement, not a universal Microsoft requirement.
+2. Run Build\00_Prepare_Files_For_UltraISO.cmd as administrator, then Build\01_Verify_Staging_For_UltraISO.cmd. In an elevated CMD, verify the final capture image:
+   dism /Get-WimInfo /WimFile:"C:\Win7UltraISO_Additions\sources\$OEM$\$1\FactoryAutomation\CapturePE.wim" /Index:1
+   Require version 6.1.7601 before proceeding. The legacy build message may still say WinPE 3.0; DISM reports the actual image version. WinPE 3.1 capture and recovery have not been validated end-to-end.
 3. Open the ORIGINAL UEFI-bootable Windows 7 Professional SP1 x64 ISO in UltraISO.
 4. MERGE the contents of C:\Win7UltraISO_Additions into the original ISO. Keep its original EFI boot catalog, sources\install.wim, setup.exe and support files.
 5. Verify root Win7MergedDisc.tag, Autounattend.xml, AIK real directory, and sources\$OEM$.
@@ -26,4 +36,4 @@ Safety:
 - sealed.flag prevents running Sysprep twice.
 - Capture failures stop without reboot or formatting Windows.
 - The factory WIM does not include EFI. Create an external whole-disk backup.
-- Microsoft documents ImageX/WinPE 3.0 capture failures in some Windows 7 environments; no patched binary is bundled.
+- Microsoft documents ImageX/WinPE 3.0 capture failures in some Windows 7 environments; the PE supplement does not establish that ImageX is patched, and no patched binary is bundled.
