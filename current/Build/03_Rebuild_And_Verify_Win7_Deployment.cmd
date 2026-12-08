@@ -1,0 +1,201 @@
+@echo off
+setlocal EnableExtensions DisableDelayedExpansion
+title Windows 7 deployment - clean rebuild and verification
+set "REBUILD_SELF=%~f0"
+fltmc >nul 2>&1
+if errorlevel 1 (
+    powershell.exe -NoProfile -Command "Start-Process -FilePath $env:REBUILD_SELF -Verb RunAs -ErrorAction Stop"
+    if errorlevel 1 (
+        echo ERROR: Administrator permission required.
+        pause
+        exit /b 1
+    )
+    exit /b 0
+)
+rem Execute the embedded PowerShell 2.0-compatible payload in this process only.
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$lines=Get-Content -LiteralPath $env:REBUILD_SELF; $i=[Array]::IndexOf($lines,'# POWERSHELL_PAYLOAD'); if($i -lt 0){exit 1}; & ([ScriptBlock]::Create(($lines[($i+1)..($lines.Length-1)] -join [Environment]::NewLine)))"
+set "RC=%errorlevel%"
+echo.
+pause
+exit /b %RC%
+# POWERSHELL_PAYLOAD
+$ErrorActionPreference='Stop'
+$stage='C:\Win7UltraISO_Additions'
+$work='C:\Win7FactoryPEBuild'
+$oldBackups='C:\Win7CapturePE_Backups'
+$repo='C:\Win7Deployment\current'
+$source='C:\Win7AIKSource'
+$logRoot='C:\Win7Rebuild_Logs'
+$logDir=$null
+$mounted=$false
+$mountDir=$null
+$dism=Join-Path $env:SystemRoot 'System32\dism.exe'
+if(Test-Path (Join-Path $env:SystemRoot 'Sysnative\dism.exe')){$dism=Join-Path $env:SystemRoot 'Sysnative\dism.exe'}
+function Require-File($path){
+    if(!(Test-Path -LiteralPath $path -PathType Leaf)){throw ('Missing file: '+$path)}
+    if((Get-Item -LiteralPath $path -Force).Length -le 0){throw ('Empty file: '+$path)}
+}
+function Assert-NoLinks($path){
+    if(!(Test-Path -LiteralPath $path)){return}
+    $item=Get-Item -LiteralPath $path -Force
+    if(!$item.PSIsContainer -or (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)){throw ('Unsafe directory or reparse point: '+$path)}
+    $pending=New-Object System.Collections.Stack
+    $pending.Push($item)
+    while($pending.Count -gt 0){
+        $d=$pending.Pop()
+        foreach($child in (Get-ChildItem -LiteralPath $d.FullName -Force)){
+            if(($child.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0){throw ('Reparse point found; no automatic deletion: '+$child.FullName)}
+            if($child.PSIsContainer){$pending.Push($child)}
+        }
+    }
+}
+function Invoke-Native($exe,[string[]]$arguments,$name){
+    $log=Join-Path $logDir ($name+'.txt')
+    $previous=$ErrorActionPreference
+    try{
+        $ErrorActionPreference='Continue'
+        & $exe @arguments 2>&1 | ForEach-Object { $line=$_.ToString(); Write-Host $line; Add-Content -LiteralPath $log -Value $line -Encoding UTF8 }
+        $code=$LASTEXITCODE
+    }finally{$ErrorActionPreference=$previous}
+    if($code -ne 0){throw ($name+' failed, exit code '+$code+'. See '+$log)}
+    return (Get-Content -LiteralPath $log | Out-String)
+}
+function Inspect-PE($file,$name){
+    Require-File $file
+    $info=Invoke-Native $dism @('/English','/Get-WimInfo',('/WimFile:'+$file),'/Index:1') $name
+    if($info -notmatch '(?m)^\s*Version\s*:\s*6\.1\.7601\s*$' -or $info -notmatch '(?m)^\s*Architecture\s*:\s*x64\s*$' -or $info -notmatch '(?m)^\s*Installation\s*:\s*WindowsPE\s*$'){throw ('Not Windows PE 3.1 x64: '+$file)}
+    return $info
+}
+function Read-WimHeader($file){
+    $f=[IO.File]::OpenRead($file)
+    try{$r=New-Object IO.BinaryReader($f);$h=$r.ReadBytes(208);$len=$f.Length}finally{$f.Dispose()}
+    if($h.Length -ne 208 -or [BitConverter]::ToString($h,0,8) -ne '4D-53-57-49-4D-00-00-00'){throw 'Invalid WIM signature/header'}
+    $hs=[BitConverter]::ToUInt32($h,8)
+    if($hs -lt 208 -or $hs -gt $len -or [BitConverter]::ToUInt16($h,40) -ne 1 -or [BitConverter]::ToUInt16($h,42) -ne 1 -or [BitConverter]::ToUInt32($h,44) -ne 1){throw 'Expected standalone single-image WIM'}
+    $idx=[BitConverter]::ToUInt32($h,120)
+    $size=[BitConverter]::ToUInt64($h,96) -band [uint64]72057594037927935
+    $off=[BitConverter]::ToUInt64($h,104)
+    $raw=[BitConverter]::ToUInt64($h,112)
+    $valid=($idx -eq 1 -and $size -gt 0 -and $raw -gt 0 -and $off -ge $hs -and $off -lt $len -and $size -le ($len-$off))
+    $line=('BootIndex={0}; MetadataOffset={1}; StoredSize={2}; RawSize={3}; FileSize={4}; HeaderRangeValid={5}' -f $idx,$off,$size,$raw,$len,$valid)
+    Write-Host $line
+    Add-Content -LiteralPath (Join-Path $logDir 'wim-header.txt') -Value $line -Encoding UTF8
+    return $valid
+}
+function Hash-File($path){
+    Require-File $path
+    $sha=[Security.Cryptography.SHA256]::Create();$f=[IO.File]::OpenRead($path)
+    try{return ([BitConverter]::ToString($sha.ComputeHash($f))).Replace('-','')}finally{$f.Dispose();$sha.Clear()}
+}
+function Same-File($a,$b){
+    if((Hash-File $a) -ne (Hash-File $b)){throw ('Copied file differs: '+$b)}
+    Write-Host ('PASS: '+$b)
+}
+try{
+    Write-Host '[1/7] Preflight: check source, AIK, payload and mounted images...'
+    $prep=Join-Path $repo 'Build\00_Prepare_Files_For_UltraISO.cmd'
+    $verify=Join-Path $repo 'Build\01_Verify_Staging_For_UltraISO.cmd'
+    $payload=Join-Path $repo 'Payload'
+    $docs=Join-Path $repo 'Docs\README_ZH.txt'
+    Require-File $prep;Require-File $verify;Require-File $docs;Require-File $dism
+    foreach($name in @('Autounattend.xml','AuditStart.cmd','AuditInitialize.ps1','Continue_After_Drivers.cmd','ContinueAfterDrivers.ps1','OOBE_Unattend.xml','FactoryCapture.cmd','startnet.cmd')){Require-File (Join-Path $payload $name)}
+    Assert-NoLinks $source
+    $entry=$false
+    foreach($name in @('StartCD.exe','x64\StartCD.exe','wAIKAMD64.msi','x64\wAIKAMD64.msi','amd64\wAIKAMD64.msi')){if(Test-Path -LiteralPath (Join-Path $source $name) -PathType Leaf){$entry=$true}}
+    if(!$entry){throw 'Extracted full AIK source missing from C:\Win7AIKSource'}
+    # Use exactly the same installed AIK selection as the repository build script.
+    $aik=Join-Path $env:ProgramFiles 'Windows AIK'
+    if(!(Test-Path -LiteralPath (Join-Path $aik 'Tools\PETools\copype.cmd'))){$pfx86=[Environment]::GetEnvironmentVariable('ProgramFiles(x86)');if(!$pfx86){throw 'AIK copype.cmd not found'};$aik=Join-Path $pfx86 'Windows AIK'}
+    $imagex=Join-Path $aik 'Tools\amd64\imagex.exe'
+    $base=Join-Path $aik 'Tools\PETools\amd64\winpe.wim'
+    Require-File $imagex;Require-File $base;Require-File (Join-Path $aik 'Tools\PETools\copype.cmd')
+    if(Test-Path -LiteralPath $logRoot){$li=Get-Item -LiteralPath $logRoot -Force;if(!$li.PSIsContainer -or (($li.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)){throw 'Unsafe log directory'}}else{[void][IO.Directory]::CreateDirectory($logRoot)}
+    $logDir=Join-Path $logRoot ((Get-Date -Format 'yyyyMMdd_HHmmss')+'_'+[Guid]::NewGuid().ToString('N').Substring(0,8))
+    [void][IO.Directory]::CreateDirectory($logDir)
+    $null=Inspect-PE $base 'base-pe'
+    $mounts=Invoke-Native $dism @('/English','/Get-MountedWimInfo') 'mounted-before'
+    # Fail closed on any registered mount. Do not clean up unrelated images.
+    if($mounts -notmatch '(?im)^\s*No mounted images found\.?\s*$'){throw 'A mounted image may exist. No generated directories have been deleted. See mounted-before.txt.'}
+    $targets=@($stage,$work,$oldBackups)
+    foreach($target in $targets){
+        if($env:REBUILD_SELF.StartsWith($target+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Move this script outside the generated directories before running it.'}
+        Assert-NoLinks $target
+    }
+    Set-Location -LiteralPath (Join-Path $repo 'Build')
+    Write-Host '[2/7] Removing old generated directories only...'
+    foreach($target in $targets){
+        if(Test-Path -LiteralPath $target){
+            Write-Host ('Deleting '+$target)
+            Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction Stop
+            if(Test-Path -LiteralPath $target){throw ('Deletion incomplete: '+$target)}
+        }
+    }
+    $drive=New-Object IO.DriveInfo('C')
+    if($drive.AvailableFreeSpace -lt 6GB){throw 'Less than 6 GiB free on C: after cleanup. Free space before rebuilding.'}
+    Write-Host '[3/7] Running repository clean build (AIK / ImageX)...'
+    $null=Invoke-Native $prep @() 'build'
+    Write-Host '[4/7] Checking staging and comparing critical payload files...'
+    $null=Invoke-Native $verify @() 'staging'
+    $oem=Join-Path $stage 'sources\$OEM$\$1\FactoryAutomation'
+    $wim=Join-Path $oem 'CapturePE.wim'
+    Same-File (Join-Path $payload 'Autounattend.xml') (Join-Path $stage 'Autounattend.xml')
+    foreach($name in @('AuditStart.cmd','AuditInitialize.ps1','Continue_After_Drivers.cmd','ContinueAfterDrivers.ps1','OOBE_Unattend.xml')){Same-File (Join-Path $payload $name) (Join-Path $oem $name)}
+    Same-File (Join-Path $work 'ISO\boot\boot.sdi') (Join-Path $oem 'boot.sdi')
+    Same-File (Join-Path $work 'CapturePE.wim') $wim
+    Require-File (Join-Path $stage 'Win7MergedDisc.tag')
+    Write-Host 'Checking complete AIK source copy (file names, sizes and SHA-256)...'
+    $aikCopy=Join-Path $stage 'AIK'
+    Assert-NoLinks $aikCopy
+    $srcFiles=@(Get-ChildItem -LiteralPath $source -Recurse -Force | Where-Object {!$_.PSIsContainer})
+    $dstFiles=@(Get-ChildItem -LiteralPath $aikCopy -Recurse -Force | Where-Object {!$_.PSIsContainer})
+    if($srcFiles.Count -ne $dstFiles.Count){throw 'AIK source and staging file counts differ'}
+    foreach($item in $srcFiles){
+        $dest=Join-Path $aikCopy ($item.FullName.Substring($source.Length+1))
+        if(!(Test-Path -LiteralPath $dest -PathType Leaf)){throw ('Missing AIK copy: '+$dest)}
+        if((Get-Item -LiteralPath $dest -Force).Length -ne $item.Length){throw ('AIK size mismatch: '+$dest)}
+        if($item.Length -gt 0 -and (Hash-File $item.FullName) -ne (Hash-File $dest)){throw ('AIK hash mismatch: '+$dest)}
+    }
+    Write-Host ('PASS: AIK copied files verified: '+$srcFiles.Count)
+    Write-Host '[5/7] Checking WinPE version, architecture and WIM boot metadata...'
+    $info=Inspect-PE $wim 'capture-pe-before'
+    if(!(Read-WimHeader $wim)){
+        Write-Host 'Setting boot index using ImageX; no raw header editing.'
+        $null=Invoke-Native $imagex @('/info',$wim,'1','/boot') 'imagex-boot'
+        $info=Inspect-PE $wim 'capture-pe-after'
+        if(!(Read-WimHeader $wim)){throw 'WIM boot index or metadata range still invalid. Do not merge.'}
+    }
+    if($info -notmatch '(?im)^\s*WIM Bootable\s*:\s*Yes\s*$'){Write-Host 'NOTE: DISM did not report Yes; actual boot index and metadata range passed. Real boot is not verified.'}
+    Write-Host '[6/7] Mounting capture WIM read-only and verifying internal files...'
+    $mountDir=Join-Path $logDir 'ReadOnlyMount'
+    [void][IO.Directory]::CreateDirectory($mountDir)
+    $null=Invoke-Native $dism @('/English','/Mount-Wim',('/WimFile:'+$wim),'/Index:1',('/MountDir:'+$mountDir),'/ReadOnly','/CheckIntegrity') 'mount-readonly'
+    $mounted=$true
+    $sys32=Join-Path $mountDir 'Windows\System32'
+    Require-File (Join-Path $sys32 'winload.efi')
+    Require-File (Join-Path $sys32 'wpeinit.exe')
+    Require-File (Join-Path $sys32 'cmd.exe')
+    Same-File (Join-Path $payload 'startnet.cmd') (Join-Path $sys32 'startnet.cmd')
+    Same-File (Join-Path $payload 'FactoryCapture.cmd') (Join-Path $sys32 'FactoryCapture.cmd')
+    Same-File $imagex (Join-Path $sys32 'imagex.exe')
+    $null=Invoke-Native $dism @('/English','/Unmount-Wim',('/MountDir:'+$mountDir),'/Discard') 'unmount-readonly'
+    $mounted=$false
+    Remove-Item -LiteralPath $mountDir -Force
+    Write-Host '[7/7] Final staging check and SHA-256 report...'
+    $null=Invoke-Native $verify @() 'staging-final'
+    $sha=Hash-File $wim
+    Set-Content -LiteralPath (Join-Path $logDir 'capture-pe-sha256.txt') -Value $sha -Encoding ASCII
+    Write-Host ('CapturePE SHA-256: '+$sha)
+    Write-Host ''
+    Write-Host 'PASS: CLEAN REBUILD AND FILE VERIFICATION COMPLETE.' -ForegroundColor Green
+    Write-Host ('Staging: '+$stage)
+    Write-Host ('Logs: '+$logDir)
+    Write-Host 'Next: open the original Windows 7 SP1 x64 ISO in UltraISO, merge the staging contents, save a NEW ISO and test UEFI / capture / recovery in a disposable VM.'
+    Write-Host 'Actual boot, DVD capacity, original ISO and full recovery are NOT verified.'
+    exit 0
+}catch{
+    Write-Host ('FAIL: '+$_.Exception.Message) -ForegroundColor Red
+    if($mounted){try{$null=Invoke-Native $dism @('/English','/Unmount-Wim',('/MountDir:'+$mountDir),'/Discard') 'unmount-on-failure';$mounted=$false}catch{Write-Host ('Unmount failed: '+$_.Exception.Message)}}
+    if($logDir){Write-Host ('Logs: '+$logDir)}
+    Write-Host 'Do NOT merge or burn. Preserve the logs. No automatic global WIM cleanup or disk changes were attempted.'
+    exit 1
+}
