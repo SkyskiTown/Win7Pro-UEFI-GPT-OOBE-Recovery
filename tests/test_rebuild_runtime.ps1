@@ -1,0 +1,117 @@
+# Execute production helper functions against disposable fixtures only.
+$ErrorActionPreference='Stop'
+$root=Split-Path -Parent $PSScriptRoot
+$lines=Get-Content -LiteralPath (Join-Path $root 'current\Build\03_Rebuild_And_Verify_Win7_Deployment.cmd')
+$i=[Array]::IndexOf($lines,'# POWERSHELL_PAYLOAD')
+if($i -lt 0){throw 'Embedded payload missing'}
+$body=$lines[($i+1)..($lines.Length-1)] -join [Environment]::NewLine
+$tok=$null;$err=$null
+$ast=[System.Management.Automation.Language.Parser]::ParseInput($body,[ref]$tok,[ref]$err)
+if($err.Count){throw ($err | Out-String)}
+foreach($name in @('Require-File','Assert-NoLinks','Invoke-Native','Inspect-PE','Read-WimHeader','Hash-File','Same-File')){
+    $f=@($ast.EndBlock.Statements | Where-Object {$_ -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -eq $name})
+    if($f.Count -ne 1){throw "Missing production function: $name"}
+    . ([ScriptBlock]::Create($f[0].Extent.Text))
+}
+$fixture=Join-Path ([IO.Path]::GetTempPath()) ('win7-rebuild-test-'+[Guid]::NewGuid().ToString('N'))
+[void][IO.Directory]::CreateDirectory($fixture)
+$logDir=Join-Path $fixture 'logs'
+[void][IO.Directory]::CreateDirectory($logDir)
+$script:count=0
+function Check($name,[scriptblock]$test){& $test;$script:count++;Write-Host ('PASS: '+$name)}
+function Must($v,$message){if(!$v){throw $message}}
+function Must-Throw([scriptblock]$test,$pattern){
+    try{& $test | Out-Null}catch{if($_.Exception.Message -notmatch $pattern){throw};return}
+    throw ('Expected exception: '+$pattern)
+}
+function New-Wim($path,[uint32]$index=1,[uint64]$offset=208,[uint64]$size=16,[uint64]$raw=16,[uint32]$images=1,[uint16]$part=1,[uint16]$parts=1){
+    $h=New-Object byte[] 512
+    [byte[]]$magic=77,83,87,73,77,0,0,0
+    [Array]::Copy($magic,0,$h,0,8)
+    [Array]::Copy([BitConverter]::GetBytes([uint32]208),0,$h,8,4)
+    [Array]::Copy([BitConverter]::GetBytes($part),0,$h,40,2)
+    [Array]::Copy([BitConverter]::GetBytes($parts),0,$h,42,2)
+    [Array]::Copy([BitConverter]::GetBytes($images),0,$h,44,4)
+    [Array]::Copy([BitConverter]::GetBytes($size),0,$h,96,8)
+    [Array]::Copy([BitConverter]::GetBytes($offset),0,$h,104,8)
+    [Array]::Copy([BitConverter]::GetBytes($raw),0,$h,112,8)
+    [Array]::Copy([BitConverter]::GetBytes($index),0,$h,120,4)
+    [IO.File]::WriteAllBytes($path,$h)
+}
+$wim=Join-Path $fixture 'test.wim'
+$junction=Join-Path $fixture 'links\junction'
+try{
+    Check 'valid WIM header' {New-Wim $wim;Must (Read-WimHeader $wim) 'Expected valid'}
+    Check 'boot index zero rejected' {New-Wim $wim -index 0;Must (!(Read-WimHeader $wim)) 'Index zero accepted'}
+    Check 'index two rejected' {New-Wim $wim -index 2;Must (!(Read-WimHeader $wim)) 'Index two accepted'}
+    Check 'metadata before header rejected' {New-Wim $wim -offset 100;Must (!(Read-WimHeader $wim)) 'Bad offset accepted'}
+    Check 'metadata past end rejected' {New-Wim $wim -offset 511 -size 2;Must (!(Read-WimHeader $wim)) 'Bad range accepted'}
+    Check 'metadata at end rejected' {New-Wim $wim -offset 512;Must (!(Read-WimHeader $wim)) 'Bad offset accepted'}
+    Check 'empty metadata rejected' {New-Wim $wim -size 0;Must (!(Read-WimHeader $wim)) 'Empty metadata accepted'}
+    Check 'zero raw size rejected' {New-Wim $wim -raw 0;Must (!(Read-WimHeader $wim)) 'Zero raw size accepted'}
+    Check 'resource flags masked' {New-Wim $wim -size ([uint64]72057594037927952);Must (Read-WimHeader $wim) 'Flags not masked'}
+    Check 'split WIM rejected' {New-Wim $wim -parts 2;Must-Throw {Read-WimHeader $wim} 'standalone single-image'}
+    Check 'non-first part rejected' {New-Wim $wim -part 2;Must-Throw {Read-WimHeader $wim} 'standalone single-image'}
+    Check 'multiple images rejected' {New-Wim $wim -images 2;Must-Throw {Read-WimHeader $wim} 'standalone single-image'}
+    Check 'truncated WIM rejected' {[IO.File]::WriteAllBytes($wim,[byte[]](1,2));Must-Throw {Read-WimHeader $wim} 'Invalid WIM'}
+    Check 'wrong magic rejected' {[IO.File]::WriteAllBytes($wim,(New-Object byte[] 512));Must-Throw {Read-WimHeader $wim} 'Invalid WIM'}
+    Check 'missing file rejected' {Must-Throw {Require-File (Join-Path $fixture 'missing')} 'Missing file'}
+    Check 'empty file rejected' {[IO.File]::WriteAllBytes($wim,(New-Object byte[] 0));Must-Throw {Require-File $wim} 'Empty file'}
+    Check 'identical hashes pass' {[IO.File]::WriteAllText($wim,'abc');$copy=Join-Path $fixture 'copy';[IO.File]::WriteAllText($copy,'abc');Same-File $wim $copy}
+    Check 'different hashes fail' {[IO.File]::WriteAllText($wim,'abc');$copy=Join-Path $fixture 'copy';[IO.File]::WriteAllText($copy,'abd');Must-Throw {Same-File $wim $copy} 'Copied file differs'}
+    Check 'file instead of directory refused' {Must-Throw {Assert-NoLinks $wim} 'Unsafe directory'}
+    Check 'normal and missing dirs accepted' {Assert-NoLinks $logDir;Assert-NoLinks (Join-Path $fixture 'missing-dir')}
+    Check 'native success logged' {$out=Invoke-Native $env:ComSpec @('/d','/c','echo fixture-ok') 'native-ok';Must ($out -match 'fixture-ok') 'No output'}
+    Check 'native failure propagated' {Must-Throw {Invoke-Native $env:ComSpec @('/d','/c','exit /b 7') 'native-fail'} 'exit code 7'}
+    $linkRoot=Split-Path -Parent $junction
+    $protected=Join-Path $fixture 'protected'
+    [void][IO.Directory]::CreateDirectory($linkRoot)
+    [void][IO.Directory]::CreateDirectory($protected)
+    [IO.File]::WriteAllText((Join-Path $protected 'sentinel'),'keep')
+    & $env:ComSpec /d /c ('mklink /J "'+$junction+'" "'+$protected+'"') | Out-Host
+    if($LASTEXITCODE -ne 0){throw 'Could not create fixture junction'}
+    Check 'nested junction refused' {Must-Throw {Assert-NoLinks $linkRoot} 'Reparse point found';Must (Test-Path (Join-Path $protected 'sentinel')) 'Protected file lost'}
+    Check 'root junction refused' {Must-Throw {Assert-NoLinks $junction} 'Unsafe directory'}
+    & $env:ComSpec /d /c ('rmdir "'+$junction+'"') | Out-Host
+    if($LASTEXITCODE -ne 0){throw 'Fixture junction removal failed'}
+    # Mock native metadata only; run original Inspect-PE and guard predicates.
+    function Invoke-Native($exe,[string[]]$arguments,$name){return $script:fakeNative}
+    $dism='MOCK-NOT-EXECUTED'
+    New-Wim $wim
+    $valid=@('Version : 6.1.7601','Architecture : x64','Installation : WindowsPE','WIM Bootable : No') -join [Environment]::NewLine
+    Check 'PE 3.1 x64 accepted' {$script:fakeNative=$valid;$null=Inspect-PE $wim 'mock'}
+    Check 'PE 3.0 rejected' {$script:fakeNative=$valid.Replace('7601','7600');Must-Throw {Inspect-PE $wim 'mock'} 'Not Windows PE'}
+    Check 'PE x86 rejected' {$script:fakeNative=$valid.Replace('x64','x86');Must-Throw {Inspect-PE $wim 'mock'} 'Not Windows PE'}
+    Check 'non-PE rejected' {$script:fakeNative=$valid.Replace('WindowsPE','Client');Must-Throw {Inspect-PE $wim 'mock'} 'Not Windows PE'}
+    # Extract only the guard and deletion loop, never the actual build entrypoint.
+    $a=$body.IndexOf('$mounts=Invoke-Native')
+    $b=$body.IndexOf('    Set-Location -LiteralPath',$a)
+    $c=$body.IndexOf("    Write-Host '[2/7]",$b)
+    $d=$body.IndexOf('    $drive=New-Object',$c)
+    Must ($a -ge 0 -and $b -gt $a -and $c -gt $b -and $d -gt $c) 'Production anchors changed'
+    $gate=[ScriptBlock]::Create($body.Substring($a,$b-$a))
+    $cleanup=[ScriptBlock]::Create($body.Substring($c,$d-$c))
+    $stage=Join-Path $fixture 'stage';$work=Join-Path $fixture 'work';$oldBackups=Join-Path $fixture 'backups'
+    $originalSelf=$env:REBUILD_SELF
+    $env:REBUILD_SELF=Join-Path $fixture 'outside.cmd'
+    try{
+        foreach($p in @($stage,$work,$oldBackups)){[void][IO.Directory]::CreateDirectory($p);[IO.File]::WriteAllText((Join-Path $p 'sentinel'),'old')}
+        Check 'registered mount stops cleanup' {$script:fakeNative='Mounted images: 1';Must-Throw {& $gate} 'mounted image may exist';foreach($p in @($stage,$work,$oldBackups)){Must (Test-Path (Join-Path $p 'sentinel')) 'Premature deletion'}}
+        Check 'unknown mount output fails closed' {$script:fakeNative='Unknown output';Must-Throw {& $gate} 'mounted image may exist'}
+        Check 'script inside target refused' {$script:fakeNative='No mounted images found.';$old=$env:REBUILD_SELF;try{$env:REBUILD_SELF=Join-Path $stage 'script.cmd';Must-Throw {& $gate} 'Move this script'}finally{$env:REBUILD_SELF=$old}}
+        Check 'cleanup only fixture targets and repeat safe' {
+            $script:fakeNative='No mounted images found.'
+            . $gate
+            Must ($targets.Count -eq 3) 'Wrong target count'
+            foreach($t in $targets){Must ($t.StartsWith($fixture+'\',[StringComparison]::OrdinalIgnoreCase)) 'Unsafe fixture path'}
+            & $cleanup
+            foreach($p in $targets){Must (!(Test-Path $p)) 'Cleanup incomplete'}
+            Must (Test-Path (Join-Path $protected 'sentinel')) 'Protected sentinel lost'
+            & $cleanup
+        }
+    }finally{$env:REBUILD_SELF=$originalSelf}
+    Write-Host ("PASS: $script:count runtime checks (synthetic files; actual Windows 7 and AIK not tested)")
+}finally{
+    if(Test-Path -LiteralPath $junction){& $env:ComSpec /d /c ('rmdir "'+$junction+'"') | Out-Host;if($LASTEXITCODE -ne 0){throw 'Refusing recursive cleanup with remaining junction'}}
+    Remove-Item -LiteralPath $fixture -Recurse -Force
+}
