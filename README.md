@@ -139,6 +139,17 @@ dism /Get-WimInfo /WimFile:"C:\Win7UltraISO_Additions\sources\$OEM$\$1\FactoryAu
 
 如果脚本提示文件缺失、WinPE 挂载失败，或提示暂存目录已存在，应先检查原因。不要直接删除目录后忽略错误。
 
+
+### 一键清理、重新生成及验证（2026-12-07 实测）
+
+将仓库解压到 `C:\Win7Deployment`，确认 `current` 直接位于该目录下。安装 AIK 完整版并应用 SP1 补充包后，双击 `current\Build\03_Rebuild_And_Verify_Win7_Deployment.cmd` 并允许管理员权限。该脚本自动调用 00 和 01，不必再分别运行。
+
+**注意：** 脚本会删除 `C:\Win7UltraISO_Additions`、`C:\Win7FactoryPEBuild`、`C:\Win7CapturePE_Backups` 三个生成目录；不要将个人文件存入这些目录。源 AIK、项目源码和原版 ISO 不属于清理范围。若存在已挂载 WIM，脚本会在清理前停止。
+
+用户在 Windows 11 23H2 制作电脑实测重新构建成功，WinPE 6.1.7601 x64、BootIndex=1、引导元数据范围检查、DISM 只读挂载及卸载均通过。DISM 仍显示 WIM Bootable: No；实际 UEFI 启动尚未验证。日志存于 `C:\Win7Rebuild_Logs`。此结果不代表 Windows 7 制作主机、最终 ISO 或完整恢复已通过测试。
+
+看到 `PASS: CLEAN REBUILD AND FILE VERIFICATION COMPLETE.` 后，继续下方 UltraISO 合并步骤。
+
 ### 4.3 使用 UltraISO 合并并刻录
 
 1. 用 **UltraISO** 打开原版 **Windows 7 Professional SP1 x64** 安装 ISO。
