@@ -160,7 +160,10 @@ class AuditPhase(unittest.TestCase):
         self.assertIn("reagentc.exe /enable", self.audit)
 
     def test_targeted_error_path(self):
-        self.assertIn("exit /b %RC%", self.start)
+        # OnRequest uses 1/2 for reboot requests; failures must not return those codes.
+        self.assertIn('if not "%RC%"=="0" exit /b 3', self.start)
+        self.assertIn('exit /b %errorlevel%', self.start)
+        self.assertNotIn('exit /b %RC%', self.start)
         self.assertIn("audit-console.txt", self.start)
         self.assertNotIn("format C:", self.start.lower())
 
