@@ -56,8 +56,8 @@ try{
     $pending=Join-Path $log 'reboot.pending'
     $boot=[string]$os.LastBootUpTime
     if(Test-Path $pending){if((Get-Content $pending | Select-Object -First 1) -eq $boot){exit 2};Remove-Item $pending -Force}
-    $hardware=@(Get-WmiObject Win32_PnPEntity | ForEach-Object {$_.HardwareID})
     foreach($r in $rows){
+        $hardware=@(Get-WmiObject Win32_PnPEntity | ForEach-Object {$_.HardwareID})
         $done=Join-Path $log ($r.Id+'.done')
         $running=Join-Path $log ($r.Id+'.running')
         if(Test-Path $running){throw ('Interrupted or failed package; inspect before retrying: '+$r.Id)}
@@ -66,9 +66,17 @@ try{
             [IO.File]::WriteAllText($done,'NOT_APPLICABLE: hardware ID absent')
             continue
         }
-        $exe=Join-Path $PackPath $r.Installer
-        $work=Split-Path -Parent $exe
+        # Copy the full original package to a writable scratch directory; never install from a partial INF-only copy.
+        $cache=Join-Path $root 'TH67DriverScratch'
+        $local=Join-Path $cache $r.Id
+        if(Test-Path $local){throw ('Stale package scratch directory; inspect before retry: '+$local)}
+        [void][IO.Directory]::CreateDirectory($local)
         [IO.File]::WriteAllText($running,('START '+(Get-Date -Format o)))
+        & robocopy.exe (Join-Path $PackPath $r.Id) $local /E /R:1 /W:1 /XJ /NFL /NDL
+        if($LASTEXITCODE -ge 8){throw ('Package copy failed: '+$r.Id)}
+        $exe=Join-Path $cache $r.Installer
+        if((Hash-File $exe) -ne $r.SHA256){throw ('Local installer hash mismatch: '+$r.Id)}
+        $work=Split-Path -Parent $exe
         $argsLine=$r.Arguments
         if($exe -match '\.msi$'){$argsLine='/i "'+$exe+'" '+$argsLine;$exe=Join-Path $env:SystemRoot 'System32\msiexec.exe'}
         $proc=Start-Process -FilePath $exe -ArgumentList $argsLine -WorkingDirectory $work -Wait -PassThru
@@ -76,12 +84,15 @@ try{
         Add-Content -LiteralPath (Join-Path $log 'install.log') -Value ($r.Id+' exit='+$rc)
         if($rc -ne 0 -and $rc -ne 3010){throw ('Installer failure or unexpected restart: '+$r.Id+' / '+$rc)}
         [IO.File]::WriteAllText($done,('INSTALLED: '+$rc))
+        Remove-Item $local -Recurse -Force
         Remove-Item $running -Force
         if($rc -eq 3010 -or $r.RebootAfter -eq 'YES'){[IO.File]::WriteAllText($pending,$boot);exit 2}
     }
     Get-WmiObject Win32_PnPEntity | Select-Object Name,PNPDeviceID,ConfigManagerErrorCode | Export-Csv -NoTypeInformation -Encoding UTF8 (Join-Path $log 'devices.csv')
     $problems=@(Get-WmiObject Win32_PnPEntity | Where-Object {$_.ConfigManagerErrorCode -ne 0 -and $_.ConfigManagerErrorCode -ne 22})
     if($problems.Count){throw 'Device errors remain; inspect devices.csv before sealing.'}
+    $cache=Join-Path $root 'TH67DriverScratch'
+    if(Test-Path $cache){if(@(Get-ChildItem -LiteralPath $cache -Force).Count){throw 'Driver scratch files remain; inspect before sealing.'};Remove-Item -LiteralPath $cache -Force}
     [IO.File]::WriteAllText((Join-Path $log 'all-drivers.done'),'ALL APPLICABLE INSTALLERS COMPLETED; REVIEW CONTROLS AND HARDWARE')
     exit 0
 }catch{Write-Host ('TH67 driver deployment FAILED: '+$_.Exception.Message);exit 3}

@@ -8,8 +8,8 @@ set "RC=%errorlevel%"
 if not "%RC%"=="0" (
  echo [FAILED] Automatic audit initialization failed. Error code %RC%.
  echo Read C:\FactoryAutomation\Logs\audit-console.txt
- echo Driver step can proceed, but continuation will not work until fixed.
- pause
+ echo Driver deployment and continuation are blocked until fixed.
+ if not exist "%ROOT%\TH67FullDrivers.required" pause
 )
 if not "%RC%"=="0" exit /b 3
 if not exist "%ROOT%\TH67FullDrivers.required" exit /b 0

@@ -154,7 +154,12 @@ try{
         $driverFiles=@(Get-ChildItem -LiteralPath $driverSource -Recurse -Force | Where-Object {!$_.PSIsContainer})
         $driverCopies=@(Get-ChildItem -LiteralPath $driverDest -Recurse -Force | Where-Object {!$_.PSIsContainer})
         if($driverFiles.Count -ne $driverCopies.Count){throw 'TH67 package file count mismatch'}
-        foreach($file in $driverFiles){Same-File $file.FullName (Join-Path $driverDest ($file.FullName.Substring($driverSource.Length+1)))}
+        foreach($file in $driverFiles){
+            $copy=Join-Path $driverDest ($file.FullName.Substring($driverSource.Length+1))
+            if(!(Test-Path -LiteralPath $copy -PathType Leaf)){throw ('Missing driver copy: '+$copy)}
+            if((Get-Item -LiteralPath $copy -Force).Length -ne $file.Length){throw ('Driver copy size mismatch: '+$copy)}
+            if($file.Length -gt 0 -and (Hash-File $file.FullName) -ne (Hash-File $copy)){throw ('Driver copy hash mismatch: '+$copy)}
+        }
     }
     Require-File (Join-Path $stage 'Win7MergedDisc.tag')
     Write-Host 'Checking complete AIK source copy (file names, sizes and SHA-256)...'

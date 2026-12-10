@@ -3,7 +3,8 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $paths = @(
     (Join-Path $root 'current\Payload\AuditInitialize.ps1'),
-    (Join-Path $root 'current\Payload\ContinueAfterDrivers.ps1')
+    (Join-Path $root 'current\Payload\ContinueAfterDrivers.ps1'),
+    (Join-Path $root 'current\Payload\Install_TH67_Drivers.ps1')
 )
 foreach ($p in $paths) {
     $tok = $null
