@@ -1,0 +1,9 @@
+Id,Installer,Arguments,SHA256,HardwareIdRegex,RebootAfter,Reviewed,Evidence
+01_Chipset,,,,,NO,NO,
+02_Intel_ME,,,,,NO,NO,
+03_Intel_RST,,,,,NO,NO,
+04_Renesas_USB3,,,,,NO,NO,
+05_Realtek_LAN,,,,,NO,NO,
+06_Realtek_Audio,,,,,NO,NO,
+07_Intel_Graphics,,,,,NO,NO,
+08_ITE_CIR,,,,,NO,NO,

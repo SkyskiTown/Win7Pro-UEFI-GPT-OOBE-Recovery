@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 REM This script only prepares files for ULTRAISO. It does NOT create an ISO.
-REM Run on an x64 prep PC with Windows 7 AIK already installed.
+REM Run on an x64 prep PC with Simplified Chinese Windows 7 AIK + SP1 supplement installed.
 REM To include original AIK CD contents, extract the AIK CD into AIKSRC first.
 REM For AUTO capture, ImageX and the WinPE base from installed AIK are required.
 set "AIKSRC=C:\Win7AIKSource"
@@ -29,6 +29,10 @@ if not exist "%PAYLOAD%\Autounattend.xml" goto ERROR_INPUT
 if not exist "%PAYLOAD%\FactoryCapture.cmd" goto ERROR_INPUT
 if not exist "%PAYLOAD%\startnet.cmd" goto ERROR_INPUT
 if not exist "%PAYLOAD%\ContinueAfterDrivers.ps1" goto ERROR_INPUT
+if "%TH67_FULL_DRIVERS%"=="1" (
+ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%PAYLOAD%\Install_TH67_Drivers.ps1" -ValidateOnly -PackPath C:\TH67DriverPack
+ if errorlevel 1 goto ERROR_INPUT
+)
 if exist "%STAGE%" (
  echo ERROR: stage directory already exists: %STAGE%
  echo Rename/delete it only after checking contents; rerun.
@@ -38,7 +42,7 @@ if exist "%PEWORK%" (
  echo ERROR: temporary PE build folder already exists: %PEWORK%
  exit /b 3
 )
-echo [1/5] Creating WinPE 3.0 using installed AIK tools...
+echo [1/5] Creating WinPE 3.1 using installed AIK tools...
 call "%COPYPE%" amd64 "%PEWORK%"
 if errorlevel 1 goto ERROR_PE
 if not exist "%PEWORK%\winpe.wim" goto ERROR_PE
@@ -63,9 +67,14 @@ copy /Y "%PAYLOAD%\Autounattend.xml" "%STAGE%\Autounattend.xml" >nul
 if errorlevel 1 goto ERROR_COPY
 set "OEM=%STAGE%\sources\$OEM$\$1\FactoryAutomation"
 if not exist "%OEM%" mkdir "%OEM%"
-for %%F in (AuditStart.cmd AuditInitialize.ps1 Continue_After_Drivers.cmd ContinueAfterDrivers.ps1 OOBE_Unattend.xml) do (
+for %%F in (AuditStart.cmd AuditInitialize.ps1 Continue_After_Drivers.cmd ContinueAfterDrivers.ps1 OOBE_Unattend.xml Install_TH67_Drivers.ps1) do (
  copy /Y "%PAYLOAD%\%%F" "%OEM%\%%F" >nul
  if errorlevel 1 goto ERROR_COPY
+)
+if "%TH67_FULL_DRIVERS%"=="1" (
+ robocopy "C:\TH67DriverPack" "%STAGE%\TH67Drivers" /E /R:1 /W:1 /XJ
+ if errorlevel 8 goto ERROR_COPY
+ >"%OEM%\TH67FullDrivers.required" echo TH67_FULL_DRIVER_PROFILE
 )
 copy /Y "%PEWORK%\CapturePE.wim" "%OEM%\CapturePE.wim" >nul
 if errorlevel 1 goto ERROR_COPY

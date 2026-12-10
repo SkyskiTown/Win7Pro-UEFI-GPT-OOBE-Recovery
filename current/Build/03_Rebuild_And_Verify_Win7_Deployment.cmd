@@ -98,7 +98,7 @@ try{
     $payload=Join-Path $repo 'Payload'
     $docs=Join-Path $repo 'Docs\README_ZH.txt'
     Require-File $prep;Require-File $verify;Require-File $docs;Require-File $dism
-    foreach($name in @('Autounattend.xml','AuditStart.cmd','AuditInitialize.ps1','Continue_After_Drivers.cmd','ContinueAfterDrivers.ps1','OOBE_Unattend.xml','FactoryCapture.cmd','startnet.cmd')){Require-File (Join-Path $payload $name)}
+    foreach($name in @('Autounattend.xml','AuditStart.cmd','AuditInitialize.ps1','Continue_After_Drivers.cmd','ContinueAfterDrivers.ps1','OOBE_Unattend.xml','FactoryCapture.cmd','startnet.cmd','Install_TH67_Drivers.ps1')){Require-File (Join-Path $payload $name)}
     Assert-NoLinks $source
     $entry=$false
     foreach($name in @('StartCD.exe','x64\StartCD.exe','wAIKAMD64.msi','x64\wAIKAMD64.msi','amd64\wAIKAMD64.msi')){if(Test-Path -LiteralPath (Join-Path $source $name) -PathType Leaf){$entry=$true}}
@@ -116,6 +116,10 @@ try{
     $mounts=Invoke-Native $dism @('/English','/Get-MountedWimInfo') 'mounted-before'
     # Fail closed on any registered mount. Do not clean up unrelated images.
     if($mounts -notmatch '(?im)^\s*No mounted images found\.?\s*$'){throw 'A mounted image may exist. No generated directories have been deleted. See mounted-before.txt.'}
+    if($env:TH67_FULL_DRIVERS -eq '1'){
+        Assert-NoLinks 'C:\TH67DriverPack'
+        $null=Invoke-Native (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') @('-NoProfile','-ExecutionPolicy','Bypass','-File',(Join-Path $payload 'Install_TH67_Drivers.ps1'),'-ValidateOnly','-PackPath','C:\TH67DriverPack') 'th67-preflight'
+    }
     $targets=@($stage,$work,$oldBackups)
     foreach($target in $targets){
         if($env:REBUILD_SELF.StartsWith($target+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Move this script outside the generated directories before running it.'}
@@ -139,9 +143,19 @@ try{
     $oem=Join-Path $stage 'sources\$OEM$\$1\FactoryAutomation'
     $wim=Join-Path $oem 'CapturePE.wim'
     Same-File (Join-Path $payload 'Autounattend.xml') (Join-Path $stage 'Autounattend.xml')
-    foreach($name in @('AuditStart.cmd','AuditInitialize.ps1','Continue_After_Drivers.cmd','ContinueAfterDrivers.ps1','OOBE_Unattend.xml')){Same-File (Join-Path $payload $name) (Join-Path $oem $name)}
+    foreach($name in @('AuditStart.cmd','AuditInitialize.ps1','Continue_After_Drivers.cmd','ContinueAfterDrivers.ps1','OOBE_Unattend.xml','Install_TH67_Drivers.ps1')){Same-File (Join-Path $payload $name) (Join-Path $oem $name)}
     Same-File (Join-Path $work 'ISO\boot\boot.sdi') (Join-Path $oem 'boot.sdi')
     Same-File (Join-Path $work 'CapturePE.wim') $wim
+    if($env:TH67_FULL_DRIVERS -eq '1'){
+        Require-File (Join-Path $oem 'TH67FullDrivers.required')
+        $driverSource='C:\TH67DriverPack'
+        $driverDest=Join-Path $stage 'TH67Drivers'
+        Assert-NoLinks $driverDest
+        $driverFiles=@(Get-ChildItem -LiteralPath $driverSource -Recurse -Force | Where-Object {!$_.PSIsContainer})
+        $driverCopies=@(Get-ChildItem -LiteralPath $driverDest -Recurse -Force | Where-Object {!$_.PSIsContainer})
+        if($driverFiles.Count -ne $driverCopies.Count){throw 'TH67 package file count mismatch'}
+        foreach($file in $driverFiles){Same-File $file.FullName (Join-Path $driverDest ($file.FullName.Substring($driverSource.Length+1)))}
+    }
     Require-File (Join-Path $stage 'Win7MergedDisc.tag')
     Write-Host 'Checking complete AIK source copy (file names, sizes and SHA-256)...'
     $aikCopy=Join-Path $stage 'AIK'

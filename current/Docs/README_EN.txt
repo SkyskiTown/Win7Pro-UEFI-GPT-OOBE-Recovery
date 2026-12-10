@@ -5,9 +5,9 @@ STATUS: Static fixes applied. NOT validated end-to-end on Windows 7 UEFI hardwar
 This is a destructive single-disk deployment; keep a complete offline disk backup.
 
 Preparation:
-1. On a Windows 7 SP1 x64 preparation PC, download BOTH Microsoft ISO files (choose the matching language for both):
-   Windows 7 AIK full kit: https://www.microsoft.com/en-us/download/details.aspx?id=5753
-   Windows 7 SP1 AIK supplement: https://www.microsoft.com/en-us/download/details.aspx?id=5188
+1. On a Windows 7 SP1 x64 preparation PC, download BOTH Microsoft ISO files in Simplified Chinese (zh-CN), NOT English:
+   Windows 7 AIK full kit (KB3AIK_CN.iso): https://www.microsoft.com/zh-cn/download/details.aspx?id=5753
+   Windows 7 SP1 AIK supplement (waik_supplement_zh-cn.iso): https://www.microsoft.com/zh-cn/download/details.aspx?id=5188
    Extract the complete original AIK disc to C:\Win7AIKSource and install it using StartCD.exe (root or x64) or the original wAIKAMD64.msi (root, x64 or amd64). Preserve the source directory and default installation path C:\Program Files\Windows AIK. Verify installed ImageX and copype tools.
    Extract the entire SP1 supplement to C:\Win7AIKSupplement separately. In an elevated CMD, run:
    xcopy "C:\Win7AIKSupplement\*" "C:\Program Files\Windows AIK\Tools\PETools\" /ERDY
@@ -26,7 +26,7 @@ Preparation:
 Automated target flow (single internal Disk 0):
 - UEFI boot automatically ERASES Disk 0 and builds ESP 100 MiB, MSR 128 MiB, Windows remainder.
 - Automatically enter Audit Mode. Audit script preflights DVD, WinRE, PE and partition layout; shrinks Windows by 32 GiB and creates Recovery at the end.
-- Manually install drivers. In Audit Mode run desktop 驱动安装完成后继续.cmd only once when finished.
+- Generic build: manually install drivers. TH67+ PCB Ver. 6.1 profile: use Build\04_Build_TH67_Full_Drivers.cmd after reviewing all original driver packages and the manifest (see current/Drivers/TH67/README.md); Audit Mode automatically installs applicable packages and resumes after Setup-managed reboots. Physical verification is still required. In Audit Mode run desktop 驱动安装完成后继续.cmd only once when finished.
 - Sysprep /oobe /quit runs, then an isolated BCD WinPE one-time entry is created; machine reboots.
 - WinPE uses ImageX to capture and verify a single-image OOBE WIM; Recovery GPT attributes are changed only after capture succeeds.
 - Windows reboots to OOBE. Verify reagentc /info, F8 WinRE and a full restoration with an external backup available.

@@ -8,3 +8,14 @@ Thumbs.db
 *.vhd
 *.vhdx
 .local/
+
+# Local driver binaries / personal manifest must not be committed
+current/Drivers/TH67/DriverManifest.csv
+current/Drivers/TH67/01_*/
+current/Drivers/TH67/02_*/
+current/Drivers/TH67/03_*/
+current/Drivers/TH67/04_*/
+current/Drivers/TH67/05_*/
+current/Drivers/TH67/06_*/
+current/Drivers/TH67/07_*/
+current/Drivers/TH67/08_*/

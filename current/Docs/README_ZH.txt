@@ -10,7 +10,7 @@ Windows 7 提供 WinRE（Winre.wim）。Windows AIK 完整版提供 ImageX 等�
 光盘根目录保留 Windows 7 原始文件、Autounattend.xml、Win7MergedDisc.tag；AIK 原版文件位于 AIK 目录，额外恢复脚本位于 sources\$OEM$ 中。
 
 二、制作电脑
-1. 在 Windows 7 SP1 x64 制作电脑下载两个简体中文 ISO：
+1. 在 Windows 7 SP1 x64 制作电脑下载两个简体中文 ISO（必须均为 zh-CN，不混用英文）：
    AIK 完整版 KB3AIK_CN.iso (1.7 GB): https://www.microsoft.com/zh-cn/download/details.aspx?id=5753
    SP1 补充包 waik_supplement_zh-cn.iso (1.4 GB): https://www.microsoft.com/zh-cn/download/details.aspx?id=5188
    用 UltraISO 把原版 AIK 光盘真实文件全部解压到 C:\Win7AIKSource，运行 StartCD.exe 安装 AIK，保留默认安装路径 C:\Program Files\Windows AIK。StartCD.exe 只是安装入口：如果位于 x64 子目录可保留原位置；如果没有 StartCD.exe，可通过原版 AIK 内的 wAIKAMD64.msi（根目录、x64 或 amd64）安装。制作脚本已兼容这些目录，并完整保留 AIK 原有文件。安装完后仍要检查 ImageX 和 copype.cmd。
@@ -34,7 +34,7 @@ Windows 7 提供 WinRE（Winre.wim）。Windows AIK 完整版提供 ImageX 等�
 1. 仅连接一块目标硬盘与 DVD 光驱，以 UEFI 方式启动光盘；安装应答文件自动清空磁盘 0。
 2. Windows Setup 建立 ESP 100 MiB、MSR 128 MiB、Windows 余下空间（Windows 7 默认 1 MiB 对齐）。
 3. 安装完成自动进入 Audit Mode。脚本检查光盘、磁盘、WinRE、WinPE 后收缩系统分区 32 GiB，并在末尾创建 Recovery。
-4. 桌面出现「驱动安装完成后继续.cmd」。只有驱动安装需要你手动操作，驱动重启应继续进入审计模式。
+4. 桌面出现「驱动安装完成后继续.cmd」。通用模式手动安装驱动；TH67+ Ver. 6.1 专用模式自动安装所有适用原厂包，按需由 Setup 重启续装。专用模式先阅读 current/Drivers/TH67/README.md，使用 Build\04_Build_TH67_Full_Drivers.cmd；原厂包及静默参数尚待审核。
 5. 驱动安装完毕运行该批处理。程序检查恢复文件和重启需求，执行 Sysprep /oobe /quit，之后配置专用的一次性 BCD WinPE 启动项并重启。
 6. WinPE 离线使用 ImageX 捕获并验证单索引 install.wim。成功后才隐藏 GPT Recovery，并重启进入首次 OOBE。
 7. 完成 OOBE 后检查 reagentc /info、F8「修复计算机」和完整还原流程，实际恢复验证必须在外部备份已完成的前提下进行。

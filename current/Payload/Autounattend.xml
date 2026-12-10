@@ -35,6 +35,7 @@
         <RunSynchronousCommand wcm:action="add">
           <Order>1</Order><Description>Prepare factory recovery and driver continuation entry</Description>
           <Path>cmd.exe /c C:\FactoryAutomation\AuditStart.cmd</Path>
+          <WillReboot>OnRequest</WillReboot>
         </RunSynchronousCommand>
       </RunSynchronous>
     </component>

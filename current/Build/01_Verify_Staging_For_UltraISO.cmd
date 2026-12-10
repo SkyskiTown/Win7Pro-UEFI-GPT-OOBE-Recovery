@@ -17,6 +17,13 @@ if not exist "%STAGE%\sources\$OEM$\$1\FactoryAutomation\boot.sdi" goto FAIL
 if not exist "%STAGE%\sources\$OEM$\$1\FactoryAutomation\AuditInitialize.ps1" goto FAIL
 if not exist "%STAGE%\sources\$OEM$\$1\FactoryAutomation\ContinueAfterDrivers.ps1" goto FAIL
 for %%F in ("%STAGE%\sources\$OEM$\$1\FactoryAutomation\CapturePE.wim") do if %%~zF EQU 0 goto FAIL
+set "OEM=%STAGE%\sources\$OEM$\$1\FactoryAutomation"
+if "%TH67_FULL_DRIVERS%"=="1" if not exist "%OEM%\TH67FullDrivers.required" goto FAIL
+if exist "%OEM%\TH67FullDrivers.required" (
+ if not exist "%OEM%\Install_TH67_Drivers.ps1" goto FAIL
+ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%OEM%\Install_TH67_Drivers.ps1" -ValidateOnly -PackPath "%STAGE%\TH67Drivers"
+ if errorlevel 1 goto FAIL
+)
 echo PASS: Staging files are present.
 echo This does NOT verify the Windows 7 source WIM, DVD size or UEFI optical boot catalog.
 echo Open the original Windows 7 ISO in UltraISO and MERGE these files.

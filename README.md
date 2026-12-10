@@ -16,13 +16,13 @@
 2. Windows Setup 自动创建 GPT 分区并安装 Windows 7 Professional SP1 x64，使用系统默认 1 MiB 分区对齐。
 3. 安装完成后 **自动进入审计模式（Audit Mode）**，不需要在 OOBE 手动按 `Ctrl + Shift + F3`。
 4. 审计初始化程序检查安装光盘、磁盘、WinRE 和 WinPE 文件，收缩 Windows 分区，在末尾创建 Recovery，并准备恢复工具。
-5. **你手动安装驱动**，必要时重启并继续处于审计模式。
+5. 通用模式手动安装驱动；TH67+ Ver. 6.1 专用模式自动完整安装原厂驱动并按需续装。
 6. 驱动安装完成后，双击审计模式桌面的 **`驱动安装完成后继续.cmd`**。
 7. 脚本执行 Sysprep，准备回到 OOBE，并设置下一次启动临时进入专用 WinPE。
 8. 专用 WinPE 离线捕获并验证 `install.wim`，成功后隐藏 Recovery 分区，再重启进入 Windows 7 的首次 OOBE。
 9. 完成首次设置后，核对 WinRE 注册信息，并在已有外部备份的前提下实际测试系统恢复。
 
-其中第 5 步是预定的唯一手动驱动安装阶段。**若出现检查失败、驱动要求重启、UEFI 启动异常或镜像恢复异常，流程会需要人工排查；“预定自动化”不等于已经验证可无人值守完成。**
+通用模式第 5 步为手动驱动阶段；TH67+ 专用模式为自动驱动阶段，封装前仍须实机验收。**若出现检查失败、驱动要求重启、UEFI 启动异常或镜像恢复异常，流程会需要人工排查；“预定自动化”不等于已经验证可无人值守完成。**
 
 ## 2. 使用条件
 
@@ -32,7 +32,7 @@
 | 启动 | UEFI + GPT；确认以 UEFI 光驱启动项进入安装程序 |
 | 安装介质 | 一张容量足够的 **DVD DL**，由 UltraISO 编辑和刻录 |
 | 磁盘 | 目标电脑只有一块内部系统硬盘，安装目标为 **Disk 0** |
-| 部署工具 | **Windows 7 AIK 完整版 + Windows 7 SP1 AIK 补充包**，在 Windows 7 SP1 x64 制作电脑上安装，使用 WinPE 3.1 |
+| 部署工具 | **简体中文版 Windows 7 AIK 完整版 + 简体中文版 Windows 7 SP1 AIK 补充包**，在 Windows 7 SP1 x64 制作电脑上安装，使用 WinPE 3.1 |
 | AIK 光盘文件 | 提取为真实文件目录，放入合并光盘的 `AIK\` 文件夹 |
 | 制作电脑 | 能运行 Windows 7 AIK、ImageX 和 UltraISO 的 Windows 电脑 |
 | Recovery | 计划保留 **32 GiB**；空间不足会导致镜像捕获停止 |
@@ -56,7 +56,9 @@ Windows 7 SP1 自带基于 WinPE 3.1 的 `Winre.wim`。本项目要求先安装 
 
 ## 4. 制作 Windows 7 + AIK 合并光盘
 
-### 4.1 下载并安装 AIK 完整版及 SP1 补充包
+### 4.1 下载并安装简体中文版 AIK 完整版及 SP1 补充包
+
+本项目要求两份 ISO 均为简体中文（zh-CN），不得混用英文版。DISM `/English` 仅用于解析输出，不改变映像语言。
 
 使用 Windows 7 SP1 x64 制作电脑，准备原版 Windows 7 Professional SP1 x64 安装 ISO（保留其启动信息）、UltraISO，以及以下两个简体中文 ISO：
 
@@ -211,7 +213,9 @@ C:\FactoryAutomation\Logs
 
 如果初始化失败，应检查 `audit-console.txt` 和相关日志，**不要反复执行分区操作**；脚本设置了 `shrink.started` 防止异常中断后重复收缩 C 盘。
 
-### 5.3 手动安装驱动
+### 5.3 安装驱动：通用手动模式或 TH67+ 专用自动模式
+
+TH67+ PCB Ver. 6.1 / Win7 SP1 x64 请使用 [专用全驱动方案](current/Drivers/TH67/README.md) 及 `current\Build\04_Build_TH67_Full_Drivers.cmd`。必须先准备并审核完整原厂包；空模板不可运行。通用模式保持原手动流程。
 
 进入审计模式后，安装主板芯片组、存储控制器、网卡、声卡、显卡等必要驱动。需要重启时先完成重启，确保设备管理器无待处理的必要驱动问题。
 
