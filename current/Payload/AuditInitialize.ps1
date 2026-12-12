@@ -26,9 +26,7 @@ if(!(Test-Path $winre)){
     if($found.Count -eq 1){$winre=$found[0].FullName}
 }
 if(!(Test-Path $winre)){Stop-Stage 'Windows 7 Winre.wim not found. Stopping before disk changes.'}
-if(Test-Path 'R:\'){Stop-Stage 'R: is in use before creating Recovery; will not overwrite a drive.'}
-if(Test-Path "$log\shrink.started"){Stop-Stage 'A previous shrink started but did not complete. Manual inspection required; refusing to shrink twice.'}
-# Find and validate the prepared optical disc BEFORE modifying partitions.
+# Find and validate the prepared optical disc before preparing recovery files.
 $media=$null
 foreach($d in [System.IO.DriveInfo]::GetDrives()){
     if($d.DriveType -eq [System.IO.DriveType]::CDRom -and $d.IsReady -and
@@ -46,30 +44,36 @@ if($disk.InterfaceType -eq 'USB'){Stop-Stage 'Disk 0 appears to be a USB device.
 $disks=@(Get-WmiObject Win32_DiskDrive)
 if($disks.Count -ne 1){Stop-Stage 'Expected exactly one physical disk. Disconnect other disks and review before continuing.'}
 $parts=@(Get-WmiObject Win32_DiskPartition -Filter 'DiskIndex=0' | Sort-Object StartingOffset)
-if($parts.Count -ne 3){Stop-Stage ('Expected 3 initial GPT partitions, found '+$parts.Count)}
+if($parts.Count -ne 4){Stop-Stage ('Expected 4 pre-created GPT partitions, found '+$parts.Count)}
 if($parts[0].Size -lt 99000000 -or $parts[0].Size -gt 110000000){Stop-Stage 'EFI partition is not approximately 100 MiB.'}
 if($parts[1].Size -lt 130000000 -or $parts[1].Size -gt 140000000){Stop-Stage 'MSR partition is not approximately 128 MiB.'}
 foreach($p in $parts){if(([int64]$p.StartingOffset % 1048576) -ne 0){Stop-Stage 'A partition is not aligned on a 1 MiB boundary.'}}
 $c=Get-WmiObject Win32_LogicalDisk -Filter "DeviceID='C:'"
 if(!$c -or $c.DriveType -ne 3){Stop-Stage 'C: is not a local fixed Windows drive.'}
-$before=[int64]$c.Size
-if($before -lt 100GB){Stop-Stage 'C: too small for this 32 GiB recovery layout.'}
+if([int64]$c.Size -lt 68GB){Stop-Stage 'C: too small for this 32 GiB recovery layout.'}
 if(!(Test-Path 'C:\Windows\System32\Sysprep\Sysprep.exe')){Stop-Stage 'Windows audit installation not recognized.'}
-Write-Host ('Disk0: '+$disk.Model+' / '+$disk.Size)
-Write-Host 'Shrinking Windows partition by 32768 MiB.'
-[System.IO.File]::WriteAllText((Join-Path $log 'shrink.started'),'CHECK PARTITIONS BEFORE RETRY')
-Invoke-Diskpart "select volume C`r`nshrink desired=32768 minimum=32768`r`n" 'shrink'
-$after=[int64](Get-WmiObject Win32_LogicalDisk -Filter "DeviceID='C:'").Size
-$shrinkDiff=$before-$after
-if($shrinkDiff -lt (32760*1MB) -or $shrinkDiff -gt (32776*1MB)) {Stop-Stage ('Shrink did not change C: by expected amount, delta='+$shrinkDiff)}
-Invoke-Diskpart "select disk 0`r`ncreate partition primary`r`nformat fs=ntfs quick label=FACTORYREC`r`nassign letter=R`r`n" 'create'
+if($parts[3].Size -ne 32GB){Stop-Stage 'Partition 4 is not the pre-created 32 GiB Recovery partition.'}
+$cLinks=@($parts[2].GetRelated('Win32_LogicalDisk'))
+if($cLinks.Count -ne 1 -or $cLinks[0].DeviceID -ne 'C:'){Stop-Stage 'C: is not Disk 0 partition 3.'}
+$rLinks=@($parts[3].GetRelated('Win32_LogicalDisk'))
+if($rLinks.Count -gt 1){Stop-Stage 'Unexpected multiple drive letters on partition 4.'}
+if($rLinks.Count -eq 1){
+    if($rLinks[0].VolumeName -ne 'FACTORYREC' -or $rLinks[0].FileSystem -ne 'NTFS'){Stop-Stage 'Partition 4 label or filesystem mismatch.'}
+    if($rLinks[0].DeviceID -ne 'R:'){
+        if((Get-WmiObject Win32_LogicalDisk -Filter "DeviceID='R:'") -or (Test-Path 'R:\')){Stop-Stage 'R: is occupied by another volume.'}
+        $oldLetter=$rLinks[0].DeviceID.Substring(0,1)
+        Invoke-Diskpart ("select disk 0`r`nselect partition 4`r`nremove letter=$oldLetter`r`nassign letter=R`r`n") 'map-recovery'
+    }
+}else{
+    if((Get-WmiObject Win32_LogicalDisk -Filter "DeviceID='R:'") -or (Test-Path 'R:\')){Stop-Stage 'R: is occupied by another volume.'}
+    Invoke-Diskpart "select disk 0`r`nselect partition 4`r`nassign letter=R`r`n" 'map-recovery'
+}
 Start-Sleep -Seconds 2
-$parts2=@(Get-WmiObject Win32_DiskPartition -Filter 'DiskIndex=0' | Sort-Object StartingOffset)
-if($parts2.Count -ne 4){Stop-Stage ('After create expected 4 partitions, found '+$parts2.Count)}
-if(([int64]$parts2[3].StartingOffset % 1048576) -ne 0){Stop-Stage 'Recovery partition is not 1 MiB aligned.'}
-if(!(Test-Path 'R:\')){Stop-Stage 'R: recovery volume missing.'}
-$rvol=Get-WmiObject Win32_LogicalDisk -Filter "DeviceID='R:'"
-if(!$rvol -or $rvol.VolumeName -ne 'FACTORYREC'){Stop-Stage 'R: does not have expected FACTORYREC volume label.'}
+$parts=@(Get-WmiObject Win32_DiskPartition -Filter 'DiskIndex=0' | Sort-Object StartingOffset)
+if($parts.Count -ne 4){Stop-Stage 'Partition count changed unexpectedly.'}
+$rLinks=@($parts[3].GetRelated('Win32_LogicalDisk'))
+if($rLinks.Count -ne 1 -or $rLinks[0].DeviceID -ne 'R:' -or $rLinks[0].VolumeName -ne 'FACTORYREC' -or $rLinks[0].FileSystem -ne 'NTFS' -or !(Test-Path 'R:\')){Stop-Stage 'R: is not the expected pre-created Recovery volume.'}
+Write-Host 'Using pre-created Recovery partition; no resize or format performed.'
 New-Item 'R:\Recovery\WindowsRE' -ItemType Directory -Force | Out-Null
 New-Item 'R:\RecoveryImage' -ItemType Directory -Force | Out-Null
 New-Item 'R:\FactoryTools' -ItemType Directory -Force | Out-Null
@@ -92,5 +96,4 @@ if($LASTEXITCODE -ne 0){Stop-Stage 'reagentc /setosimage failed; verify Windows 
 if($LASTEXITCODE -ne 0){Stop-Stage 'reagentc /enable failed.'}
 & reagentc.exe /info | Out-File (Join-Path $log 'reagentc.txt')
 [System.IO.File]::WriteAllText((Join-Path $log 'audit.ready'),'READY')
-Remove-Item (Join-Path $log 'shrink.started') -ErrorAction SilentlyContinue
 Write-Host 'READY. Install all drivers, reboot in Audit Mode as required, then run desktop continuation batch.'

@@ -26,6 +26,7 @@ echo AIK source evidence: %AIKENTRY%
 if not exist "%IMGX%" goto ERROR_INPUT
 if not exist "%COPYPE%" goto ERROR_INPUT
 if not exist "%PAYLOAD%\Autounattend.xml" goto ERROR_INPUT
+if not exist "%PAYLOAD%\PrepareFactoryDisk.cmd" goto ERROR_INPUT
 if not exist "%PAYLOAD%\FactoryCapture.cmd" goto ERROR_INPUT
 if not exist "%PAYLOAD%\startnet.cmd" goto ERROR_INPUT
 if not exist "%PAYLOAD%\ContinueAfterDrivers.ps1" goto ERROR_INPUT
@@ -64,6 +65,8 @@ if errorlevel 1 goto ERROR_PE
 if not exist "%STAGE%" mkdir "%STAGE%"
 echo [3/5] Preparing Windows 7 installer automation files...
 copy /Y "%PAYLOAD%\Autounattend.xml" "%STAGE%\Autounattend.xml" >nul
+if errorlevel 1 goto ERROR_COPY
+copy /Y "%PAYLOAD%\PrepareFactoryDisk.cmd" "%STAGE%\PrepareFactoryDisk.cmd" >nul
 if errorlevel 1 goto ERROR_COPY
 set "OEM=%STAGE%\sources\$OEM$\$1\FactoryAutomation"
 if not exist "%OEM%" mkdir "%OEM%"

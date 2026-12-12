@@ -14,7 +14,11 @@ def test():
     xml=ET.parse(P/'Autounattend.xml').getroot()
     ET.parse(P/'OOBE_Unattend.xml')
     assert xml.find('.//a:Reseal/a:Mode',ns).text == 'Audit'
-    assert xml.find('.//a:WillWipeDisk',ns).text == 'true'
+    assert xml.find('.//a:DiskConfiguration',ns) is None
+    assert 'PrepareFactoryDisk.cmd' in xml.find('.//a:RunSynchronousCommand/a:Path',ns).text
+    disk=cmd(P/'PrepareFactoryDisk.cmd')
+    assert disk.index('echo select disk 0') < disk.index('echo clean') < disk.index('echo convert gpt')
+    assert disk.index('echo shrink desired=32768') < disk.index('echo create partition primary size=32768')
     build=cmd(B/'00_Prepare_Files_For_UltraISO.cmd')
     verify=cmd(B/'01_Verify_Staging_For_UltraISO.cmd')
     assert '%AIKSRC%\\x64\\StartCD.exe' in build
@@ -25,8 +29,9 @@ def test():
     cont=ps('ContinueAfterDrivers.ps1')
     cap=cmd(P/'FactoryCapture.cmd')
     assert 'Win7MergedDisc.tag' in build and 'Win7MergedDisc.tag' in audit
-    assert audit.index('Win7MergedDisc.tag') < audit.index('shrink desired=32768')
-    assert 'shrink.started' in audit and 'audit.ready' in audit
+    assert 'Expected 4 pre-created GPT partitions' in audit
+    assert 'shrink desired=' not in audit and 'create partition primary' not in audit
+    assert 'audit.ready' in audit and 'PrepareFactoryDisk.cmd' in build and 'PrepareFactoryDisk.cmd' in verify
     assert cont.index('/oobe') < cont.index("BCD @('/create'")
     assert '/quit' in cont and 'shutdown.exe /r /t 0' in cont
     assert 'sealed.flag' in cont and "'/device'" in cont

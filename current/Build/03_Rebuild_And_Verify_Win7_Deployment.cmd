@@ -98,7 +98,7 @@ try{
     $payload=Join-Path $repo 'Payload'
     $docs=Join-Path $repo 'Docs\README_ZH.txt'
     Require-File $prep;Require-File $verify;Require-File $docs;Require-File $dism
-    foreach($name in @('Autounattend.xml','AuditStart.cmd','AuditInitialize.ps1','Continue_After_Drivers.cmd','ContinueAfterDrivers.ps1','OOBE_Unattend.xml','FactoryCapture.cmd','startnet.cmd','Install_TH67_Drivers.ps1')){Require-File (Join-Path $payload $name)}
+    foreach($name in @('Autounattend.xml','PrepareFactoryDisk.cmd','AuditStart.cmd','AuditInitialize.ps1','Continue_After_Drivers.cmd','ContinueAfterDrivers.ps1','OOBE_Unattend.xml','FactoryCapture.cmd','startnet.cmd','Install_TH67_Drivers.ps1')){Require-File (Join-Path $payload $name)}
     Assert-NoLinks $source
     $entry=$false
     foreach($name in @('StartCD.exe','x64\StartCD.exe','wAIKAMD64.msi','x64\wAIKAMD64.msi','amd64\wAIKAMD64.msi')){if(Test-Path -LiteralPath (Join-Path $source $name) -PathType Leaf){$entry=$true}}
@@ -143,6 +143,7 @@ try{
     $oem=Join-Path $stage 'sources\$OEM$\$1\FactoryAutomation'
     $wim=Join-Path $oem 'CapturePE.wim'
     Same-File (Join-Path $payload 'Autounattend.xml') (Join-Path $stage 'Autounattend.xml')
+    Same-File (Join-Path $payload 'PrepareFactoryDisk.cmd') (Join-Path $stage 'PrepareFactoryDisk.cmd')
     foreach($name in @('AuditStart.cmd','AuditInitialize.ps1','Continue_After_Drivers.cmd','ContinueAfterDrivers.ps1','OOBE_Unattend.xml','Install_TH67_Drivers.ps1')){Same-File (Join-Path $payload $name) (Join-Path $oem $name)}
     Same-File (Join-Path $work 'ISO\boot\boot.sdi') (Join-Path $oem 'boot.sdi')
     Same-File (Join-Path $work 'CapturePE.wim') $wim

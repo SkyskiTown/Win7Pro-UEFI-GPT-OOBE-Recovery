@@ -5,6 +5,8 @@
 - [ ] 检查 GPT、100 MiB ESP、128 MiB MSR、Windows 分区
 - [ ] 检查所有分区的 `StartingOffset` 可以被 1048576 整除
 - [ ] 安装结束自动进入 Audit Mode
+- [ ] Win7 Setup 安装前已创建 EFI、MSR、Windows、末尾 32 GiB Recovery（四分区）
+- [ ] 审核模式不调整分区，手动安装全部驱动
 - [ ] WinRE/Recovery 准备步骤无报错
 - [ ] 完成所有驱动安装后，运行桌面继续脚本
 - [ ] Sysprep 返回 OOBE，专用 WinPE 完成离线捕获
