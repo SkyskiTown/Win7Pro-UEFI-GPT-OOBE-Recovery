@@ -5,7 +5,7 @@ if(!(Test-Path ($log+'\audit.ready'))){Fail 'Audit preparation incomplete. No Sy
 if((Test-Path ($root+'\TH67FullDrivers.required')) -and !(Test-Path ($log+'\TH67Drivers\all-drivers.done'))){Fail 'TH67 full driver deployment incomplete; no Sysprep started.'}
 if(!(Test-Path 'R:\FACTORYREC.marker')){Fail 'Recovery marker missing.'}
 if(!(Test-Path 'R:\FactoryTools\CapturePE.wim')){Fail 'CapturePE.wim missing.'}
-if(!(Test-Path 'R:\Recovery\WindowsRE\boot.sdi')){Fail 'boot.sdi missing.'}
+if(!(Test-Path 'R:\FactoryTools\boot.sdi')){Fail 'Capture boot.sdi missing.'}
 if(!(Test-Path 'R:\RecoveryImage\install.wim')){Fail 'Temporary install.wim missing.'}
 if(!(Test-Path ($root+'\OOBE_Unattend.xml'))){Fail 'OOBE response file missing.'}
 if(Test-Path ($log+'\sealed.flag')){Fail 'This system has already been sealed; refuse a second Sysprep run.'}
@@ -16,6 +16,11 @@ if(Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Se
 if(Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired'){Fail 'Windows Update reboot pending.'}
 $bootInfo=(& bcdedit.exe /enum '{current}' /v | Out-String)
 if($LASTEXITCODE -ne 0 -or $bootInfo -notmatch 'winload\.efi'){Fail 'Current Windows boot entry is not UEFI winload.efi.'}
+# Recheck native recovery location after manual driver installation and reboots.
+$nativeInfo=(& reagentc.exe /info | Out-String)
+$nativeRc=$LASTEXITCODE
+$nativeInfo | Out-File ($log+'\reagentc-before-seal.txt')
+if($nativeRc -ne 0 -or $nativeInfo -notmatch '\\device\\harddisk0\\partition4\\RecoveryImage(?:\\|\s|$)' -or $nativeInfo -notmatch '\\device\\harddisk0\\partition4\\Recovery(?:\\|\s|$)'){Fail 'Native recovery registration missing or changed; no Sysprep started.'}
 $oobe=$root+'\OOBE_Unattend.xml'
 Write-Host 'Sealing Windows to OOBE using Sysprep /quit. This does NOT generalize the device.'
 $p=Start-Process -FilePath 'C:\Windows\System32\Sysprep\Sysprep.exe' -ArgumentList @('/oobe','/quit',('/unattend:'+$oobe)) -Wait -PassThru
@@ -36,7 +41,7 @@ if($LASTEXITCODE -eq 0){Fail 'Existing capture BCD entry requires inspection.'}
 if($LASTEXITCODE -eq 0){Fail 'Existing capture RAMDisk BCD options require inspection.'}
 BCD @('/create',$ram,'/d','Factory Capture RAMDisk Options','/device')
 BCD @('/set',$ram,'ramdisksdidevice','partition=R:')
-BCD @('/set',$ram,'ramdisksdipath','\Recovery\WindowsRE\boot.sdi')
+BCD @('/set',$ram,'ramdisksdipath','\FactoryTools\boot.sdi')
 BCD @('/create',$id,'/d','One-time Factory Capture','/application','osloader')
 BCD @('/set',$id,'device',('ramdisk=[R:]\FactoryTools\CapturePE.wim,'+$ram))
 BCD @('/set',$id,'osdevice',('ramdisk=[R:]\FactoryTools\CapturePE.wim,'+$ram))

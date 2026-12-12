@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
-REM Offline capture. This script is embedded in WinPE 3.0, running in X: RAM drive.
+REM Offline capture only, not a restore program. Runs in WinPE 3.1.
 if not exist X:\Windows\System32\imagex.exe goto FAIL
 if exist W:\ goto FAIL
 if exist R:\ goto FAIL
@@ -19,7 +19,11 @@ if not exist R:\FACTORYREC.marker goto FAIL
 findstr /C:"WIN7PRO_FACTORYREC_V1" R:\FACTORYREC.marker >nul
 if errorlevel 1 goto FAIL
 if not exist R:\RecoveryImage\install.wim goto FAIL
-if not exist R:\Recovery\WindowsRE\Winre.wim goto FAIL
+REM Win7 REAgentC can move Winre.wim into a GUID subdirectory.
+dir /a:-d /s /b R:\Recovery\Winre.wim > X:\NativeWinRE.txt 2>nul
+if errorlevel 1 goto FAIL
+if not exist W:\Windows\System32\reagentc.exe goto FAIL
+if not exist W:\FactoryAutomation\Logs\sealed.flag goto FAIL
 if not exist R:\FactoryTools\CapturePE.wim goto FAIL
 if exist R:\RecoveryImage\install.new.wim goto FAIL
 if exist R:\RecoveryImage\install.stock.wim goto FAIL
@@ -28,7 +32,7 @@ if not exist R:\Logs goto FAIL
 if exist W:\Windows\Panther\Unattend.xml echo Capturing previously prepared Windows OOBE state. > R:\Logs\capture.log
 if not exist R:\Logs\capture.log echo Starting offline capture. > R:\Logs\capture.log
 REM Do not modify Windows partition: ImageX reads it offline.
-X:\Windows\System32\imagex.exe /capture W:\ R:\RecoveryImage\install.new.wim "Windows 7 Professional SP1 Driver OOBE Factory" /compress maximum /verify >> R:\Logs\capture.log 2>&1
+X:\Windows\System32\imagex.exe /capture W:\ R:\RecoveryImage\install.new.wim "Windows 7 PROFESSIONAL" "Windows 7 Professional SP1 Driver OOBE Factory" /flags "Professional" /compress maximum /verify /check >> R:\Logs\capture.log 2>&1
 if errorlevel 1 goto FAIL
 X:\Windows\System32\imagex.exe /info R:\RecoveryImage\install.new.wim >> R:\Logs\capture.log 2>&1
 if errorlevel 1 goto FAIL
@@ -40,6 +44,16 @@ if errorlevel 1 (
  goto FAIL
 )
 if not exist R:\RecoveryImage\install.wim goto FAIL
+REM Register the FINAL image using Windows 7's own REAgentC (not modern /index syntax).
+REM Offline /target changes the installed Windows, not the temporary capture PE.
+W:\Windows\System32\reagentc.exe /setosimage /path R:\RecoveryImage /target W:\Windows > R:\Logs\reagentc-final-register.txt 2>&1
+if errorlevel 1 goto FAIL
+W:\Windows\System32\reagentc.exe /info /target W:\Windows > R:\Logs\reagentc-final-info.txt 2>&1
+if errorlevel 1 goto FAIL
+findstr /i /l /c:"\device\harddisk0\partition4\RecoveryImage" R:\Logs\reagentc-final-info.txt >nul
+if errorlevel 1 goto FAIL
+findstr /i /r /c:"\\device\\harddisk0\\partition4\\Recovery\\" R:\Logs\reagentc-final-info.txt >nul
+if errorlevel 1 goto FAIL
 REM Success image is in place. A stock WIM is redundant (original DVD holds it).
 del /f /q R:\RecoveryImage\install.stock.wim >> R:\Logs\capture.log 2>&1
 REM Save status BEFORE GPT hidden attributes make R: inaccessible.
@@ -47,6 +61,7 @@ REM Save status BEFORE GPT hidden attributes make R: inaccessible.
 (
 echo select disk 0
 echo select partition 4
+echo remove letter=R
 echo set id=de94bba4-06d1-4d40-a16a-bfd50179d6ac override
 echo gpt attributes=0x8000000000000001
 echo exit

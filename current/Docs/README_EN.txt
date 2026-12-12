@@ -37,3 +37,5 @@ Safety:
 - Capture failures stop without reboot or formatting Windows.
 - The factory WIM does not include EFI. Create an external whole-disk backup.
 - Microsoft documents ImageX/WinPE 3.0 capture failures in some Windows 7 environments; the PE supplement does not establish that ImageX is patched, and no patched binary is bundled.
+
+Native Windows 7 recovery: the Advanced recovery methods / F8 Repair Your Computer reinstall option must use the hidden partition's custom install.wim, without DVD. The PE registers the final WIM with Windows 7 REAgentC /setosimage /path R:\RecoveryImage /target W:\Windows and checks the reported locations before hiding. Native reinstall may leave Windows.old; actual offline registration and recovery remain untested on Windows 7.

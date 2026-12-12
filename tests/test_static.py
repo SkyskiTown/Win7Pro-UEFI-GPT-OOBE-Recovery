@@ -35,7 +35,8 @@ def test():
     assert cont.index('/oobe') < cont.index("BCD @('/create'")
     assert '/quit' in cont and 'shutdown.exe /r /t 0' in cont
     assert 'sealed.flag' in cont and "'/device'" in cont
-    assert 'install.new.wim' in cap and '/verify' in cap
+    assert 'install.new.wim' in cap and '/verify' in cap and '/flags "Professional"' in cap
+    assert cap.index('reagentc.exe /setosimage') < cap.index('factory-capture-success.txt')
     assert cap.index('factory-capture-success.txt') < cap.index('set id=de94')
     assert 'X:\HideFactory.log' in cap and 'X:\VerifyFactory.log' in cap
     assert 'wpeutil reboot' in cap

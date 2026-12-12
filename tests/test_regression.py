@@ -163,6 +163,7 @@ class AuditPhase(unittest.TestCase):
         self.assertIn("reagentc.exe /setreimage", self.audit)
         self.assertIn("reagentc.exe /setosimage", self.audit)
         self.assertIn("reagentc.exe /enable", self.audit)
+        self.assertIn("Native RE or OS image is not registered on partition 4", self.audit)
 
     def test_targeted_error_path(self):
         # OnRequest uses 1/2 for reboot requests; failures must not return those codes.
@@ -208,6 +209,8 @@ class ContinueAndBoot(unittest.TestCase):
                         self.cont.index("shutdown.exe /r /t 0"))
         self.assertIn("winload.efi", self.cont)
         self.assertIn("CapturePE.wim", self.cont)
+        self.assertIn("reagentc-before-seal.txt", self.cont)
+        self.assertLess(self.cont.index("reagentc-before-seal.txt"), self.cont.index("Start-Process -FilePath"))
 
 
 class CapturePhase(unittest.TestCase):
@@ -232,6 +235,18 @@ class CapturePhase(unittest.TestCase):
         self.assertIn("install.new.wim", self.cap)
         self.assertLess(self.cap.index("/info R:\\RecoveryImage\\install.new.wim"),
                         self.cap.index("move R:\\RecoveryImage\\install.wim"))
+
+    def test_native_final_registration(self):
+        self.assertIn('/flags "Professional"', self.cap)
+        self.assertIn("/verify /check", self.cap)
+        register = r"reagentc.exe /setosimage /path R:\RecoveryImage /target W:\Windows"
+        info = r"reagentc.exe /info /target W:\Windows"
+        self.assertLess(self.cap.index(r"move R:\RecoveryImage\install.new.wim R:\RecoveryImage\install.wim"), self.cap.index(register))
+        self.assertLess(self.cap.index(register), self.cap.index(info))
+        self.assertLess(self.cap.index(info), self.cap.index("factory-capture-success.txt"))
+        self.assertIn("if errorlevel 1 goto FAIL", self.cap[self.cap.index(register):self.cap.index("factory-capture-success.txt")])
+        self.assertNotIn("/index 1", self.cap)
+        self.assertLess(self.cap.index("echo remove letter=R"), self.cap.index("echo set id=de94"))
 
     def test_capture_before_hide(self):
         self.assertLess(self.cap.index("factory-capture-success.txt"),

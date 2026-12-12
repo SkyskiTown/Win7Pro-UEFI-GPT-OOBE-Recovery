@@ -8,7 +8,7 @@
 >
 > **数据安全：** `Autounattend.xml` 在 windowsPE 阶段调用 `PrepareFactoryDisk.cmd`，脚本会清空 **Disk 0** 的全部现有分区和数据。请先制作可从外部介质恢复的完整磁盘备份，确保磁盘 0 就是目标硬盘，再使用此部署光盘。
 
-**旧版回归测试（本次分区修改前）：** Linux 与 Windows 各 32 项源码检查通过，Windows CMD 模拟目录测试 7 组通过，PowerShell 语法解析 2 份通过。**Win7 实机安装及恢复仍未验收。** 详细结果见 [2026-12-02 测试报告](docs/REGRESSION_REPORT_2026-12-02.md)。
+**历史回归测试（不含本次原生恢复修改）：** Linux 与 Windows 各 32 项源码检查通过，Windows CMD 模拟目录测试 7 组通过，PowerShell 语法解析 2 份通过。**Win7 实机安装及恢复仍未验收。** 详细结果见 [2026-12-02 测试报告](docs/REGRESSION_REPORT_2026-12-02.md)。
 
 ## 1. 预期结果与完整流程
 
@@ -19,7 +19,7 @@
 5. 本次 TH67+ 部署使用通用模式，手动安装全部驱动。
 6. 驱动安装完成后，双击审计模式桌面的 **`驱动安装完成后继续.cmd`**。
 7. 脚本执行 Sysprep，准备回到 OOBE，并设置下一次启动临时进入专用 WinPE。
-8. 专用 WinPE 离线捕获并验证 `install.wim`，成功后隐藏 Recovery 分区，再重启进入 Windows 7 的首次 OOBE。
+8. 专用 WinPE 离线捕获并验证带 Professional 版本标记的 `install.wim`，使用 Windows 7 自带 REAgentC 对脱机系统重新登记最终镜像并检查路径，成功后隐藏 Recovery 分区，再重启进入 Windows 7 的首次 OOBE。
 9. 完成首次设置后，核对 WinRE 注册信息，并在已有外部备份的前提下实际测试系统恢复。
 
 第 5 步为手动驱动阶段，封装前仍须实机验收。**若出现检查失败、驱动要求重启、UEFI 启动异常或镜像恢复异常，流程会需要人工排查；“预定自动化”不等于已经验证可无人值守完成。**
@@ -241,6 +241,10 @@ C:\FactoryAutomation\Logs
 **只有捕获和必要检查成功时才应继续后续操作。** 如果出现 BCD、WinPE 或 ImageX 错误，应停下检查日志，不要靠重复运行 Sysprep 或覆盖恢复分区尝试修复。
 
 ## 6. 完成后验证
+
+本项目的恢复入口为 Windows 7 自带“重新安装 Windows”，不是自制还原程序。控制面板 → 系统和安全 → 备份和还原 → 恢复系统设置或计算机 → 高级恢复方法，及 F8 → 修复计算机，均需验证无需光盘即可使用隐藏分区的定制 install.wim。原生重装可能生成 Windows.old，并不等同于格式化 C 盘或恢复整个磁盘。
+
+Windows 7 使用 `reagentc /setosimage /path R:\RecoveryImage`（不使用新版 /index 参数）；捕获后在 PE 中调用目标系统自带 REAgentC 并使用 `/target W:\Windows`。该脱机调用、Sysprep 后注册保留和 OOBE 后实际恢复仍需 Windows 7 SP1 实机验证。暂存原版 WIM 仅用于捕获前登记，最终镜像登记失败则不隐藏、不重启。参考：[Windows 7 REAgentC 实践](https://goxia.maytide.net/read.php/1400.htm)。
 
 完成 Windows 7 首次 OOBE 并进入桌面后，以管理员权限执行：
 

@@ -10,6 +10,11 @@
 - [ ] WinRE/Recovery 准备步骤无报错
 - [ ] 完成所有驱动安装后，运行桌面继续脚本
 - [ ] Sysprep 返回 OOBE，专用 WinPE 完成离线捕获
+- [ ] ImageX 单索引 WIM 含 Professional 版本标记，校验成功
+- [ ] 脱机 REAgentC 成功登记最终镜像且两个位置均指向 Disk 0 partition 4，保存 reagentc-final-register.txt 和 reagentc-final-info.txt
 - [ ] 恢复分区隐藏且可从 WinRE 访问
+- [ ] 拔出 DVD，OOBE 完成后 reagentc /info 仍指向隐藏分区
+- [ ] 控制面板高级恢复方法及 F8 均显示原生重新安装 Windows，不提示插入安装 DVD
+- [ ] 原生恢复后核对驱动与再次恢复能力，并记录是否生成 Windows.old
 - [ ] 完整出厂恢复测试通过：从已创建用户的系统还原到驱动已安装的首次 OOBE
 - [ ] 外部完整磁盘备份恢复测试通过
