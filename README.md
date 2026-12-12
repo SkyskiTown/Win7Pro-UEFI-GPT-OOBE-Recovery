@@ -6,23 +6,23 @@
 
 > **部署状态：尚未完成 Windows 7 / UEFI 实机端到端验证。** 目前通过的是 GitHub 上的脚本静态检查，不代表安装、WinPE 自动启动、ImageX 捕获和 F8 出厂恢复都已在实机成功运行。
 >
-> **数据安全：** `Autounattend.xml` 配有 `WillWipeDisk=true`，安装程序会清空 **Disk 0** 的全部现有分区和数据。请先制作可从外部介质恢复的完整磁盘备份，确保磁盘 0 就是目标硬盘，再使用此部署光盘。
+> **数据安全：** `Autounattend.xml` 在 windowsPE 阶段调用 `PrepareFactoryDisk.cmd`，脚本会清空 **Disk 0** 的全部现有分区和数据。请先制作可从外部介质恢复的完整磁盘备份，确保磁盘 0 就是目标硬盘，再使用此部署光盘。
 
 **最新回归测试：** Linux 与 Windows 各 32 项源码检查通过，Windows CMD 模拟目录测试 7 组通过，PowerShell 语法解析 2 份通过。**Win7 实机安装及恢复仍未验收。** 详细结果见 [2026-12-02 测试报告](docs/REGRESSION_REPORT_2026-12-02.md)。
 
 ## 1. 预期结果与完整流程
 
 1. 从 DVD DL 以 **UEFI 模式**启动 Windows 7 安装程序。
-2. Windows Setup 自动创建 GPT 分区并安装 Windows 7 Professional SP1 x64，使用系统默认 1 MiB 分区对齐。
+2. Windows Setup 在 windowsPE 阶段自动创建 EFI、MSR、Windows、Recovery 四个 GPT 分区，再安装 Windows 7 Professional SP1 x64。
 3. 安装完成后 **自动进入审计模式（Audit Mode）**，不需要在 OOBE 手动按 `Ctrl + Shift + F3`。
-4. 审计初始化程序检查安装光盘、磁盘、WinRE 和 WinPE 文件，收缩 Windows 分区，在末尾创建 Recovery，并准备恢复工具。
-5. 通用模式手动安装驱动；TH67+ Ver. 6.1 专用模式自动完整安装原厂驱动并按需续装。
+4. 审计初始化程序检查安装光盘、四个现有分区、WinRE 和 WinPE 文件，将已有 Recovery 映射为 R: 并准备恢复工具，不再收缩或创建分区。
+5. 本次 TH67+ 部署使用通用模式，手动安装全部驱动。
 6. 驱动安装完成后，双击审计模式桌面的 **`驱动安装完成后继续.cmd`**。
 7. 脚本执行 Sysprep，准备回到 OOBE，并设置下一次启动临时进入专用 WinPE。
 8. 专用 WinPE 离线捕获并验证 `install.wim`，成功后隐藏 Recovery 分区，再重启进入 Windows 7 的首次 OOBE。
 9. 完成首次设置后，核对 WinRE 注册信息，并在已有外部备份的前提下实际测试系统恢复。
 
-通用模式第 5 步为手动驱动阶段；TH67+ 专用模式为自动驱动阶段，封装前仍须实机验收。**若出现检查失败、驱动要求重启、UEFI 启动异常或镜像恢复异常，流程会需要人工排查；“预定自动化”不等于已经验证可无人值守完成。**
+第 5 步为手动驱动阶段，封装前仍须实机验收。**若出现检查失败、驱动要求重启、UEFI 启动异常或镜像恢复异常，流程会需要人工排查；“预定自动化”不等于已经验证可无人值守完成。**
 
 ## 2. 使用条件
 
@@ -47,10 +47,10 @@ Windows 7 SP1 自带基于 WinPE 3.1 的 `Winre.wim`。本项目要求先安装 
 | --- | --- | --- | --- |
 | 1 | EFI System (ESP) | 100 MiB | FAT32；UEFI 启动 |
 | 2 | Microsoft Reserved (MSR) | 128 MiB | GPT 保留分区 |
-| 3 | Windows | 初始使用剩余空间，之后收缩 32 GiB | NTFS；系统分区 C: |
+| 3 | Windows | 扣除 32 GiB Recovery 后的剩余空间 | NTFS；系统分区 C: |
 | 4 | Recovery | 32 GiB（自定义） | NTFS；WinRE、捕获工具、出厂恢复 WIM |
 
-前三个分区由安装应答文件建立。第四个分区在审计阶段通过收缩 Windows 分区创建，位于**磁盘末尾**。分区使用 Windows 7 默认的 1 MiB 对齐机制，**不额外强制指定 `align=1024`**。
+四个分区均在 windowsPE 安装阶段创建。应答文件调用 DVD 根目录的 `PrepareFactoryDisk.cmd`，先格式化尚未安装系统的 Windows 分区，预留 32 GiB 并创建末尾 Recovery；之后才向分区 3 安装 Windows。使用默认 1 MiB 对齐。审核模式只检查布局和映射已有分区，不再调整容量。新布局尚未通过 Win7 Setup 实机测试。
 
 32 GiB 并不是微软 Windows 7 的默认恢复容量。若驱动、组件或后续改动较多，最终镜像可能超过可用空间；需根据镜像大小重新评估。
 
@@ -157,7 +157,7 @@ dism /Get-WimInfo /WimFile:"C:\Win7UltraISO_Additions\sources\$OEM$\$1\FactoryAu
 1. 用 **UltraISO** 打开原版 **Windows 7 Professional SP1 x64** 安装 ISO。
 2. 将 `C:\Win7UltraISO_Additions` 内部的**所有文件和目录**，加入已打开 ISO 的对应目录。
 3. 遇到已有的 `sources\` 目录，选择**合并目录内容**；不要覆盖或删除原版的 `sources\install.wim`、`boot.wim` 或其他安装文件。
-4. 核对新的 ISO 根目录含有 `Autounattend.xml`、`Win7MergedDisc.tag` 和 `AIK\`。确认 `AIK\` 下是展开的真实文件，而非 `AIK.iso`。
+4. 核对新的 ISO 根目录含有 `Autounattend.xml`、`PrepareFactoryDisk.cmd`、`Win7MergedDisc.tag` 和 `AIK\`。确认 `AIK\` 下是展开的真实文件，而非 `AIK.iso`。
 5. 检查 ISO 仍保留 UEFI 光盘启动所需的 El Torito 启动信息。用 ImageX 的 `/info` 核对 `sources\install.wim` 中的专业版映像名称与应答文件的 `Windows 7 PROFESSIONAL` 一致。
 6. **另存为新的 ISO**，不要覆盖原版 ISO。
 7. 核对新 ISO 的实际大小未超过 DVD DL 的可刻录容量，并在 UEFI 虚拟机测试是否能启动安装环境。
@@ -186,6 +186,7 @@ DVD ROOT/
 ├── AIK/                           (完整展开的 AIK 原版文件目录)
 ├── setup.exe                      (Windows 7 原版)
 ├── Autounattend.xml
+├── PrepareFactoryDisk.cmd
 └── Win7MergedDisc.tag
 ```
 
@@ -211,11 +212,11 @@ DVD ROOT/
 C:\FactoryAutomation\Logs
 ```
 
-如果初始化失败，应检查 `audit-console.txt` 和相关日志，**不要反复执行分区操作**；脚本设置了 `shrink.started` 防止异常中断后重复收缩 C 盘。
+如果初始化失败，应检查 `audit-console.txt` 和相关日志，**不要反复执行分区操作**；审核脚本不会收缩 C 盘或新建分区；若布局不符则停止。安装阶段的错误请检查 WinPE 的 `X:\FactoryDisk.log`，不要盲目重新启动清盘。
 
 ### 5.3 安装驱动：通用手动模式或 TH67+ 专用自动模式
 
-TH67+ PCB Ver. 6.1 / Win7 SP1 x64 请使用 [专用全驱动方案](current/Drivers/TH67/README.md) 及 `current\Build\04_Build_TH67_Full_Drivers.cmd`。必须先准备并审核完整原厂包；空模板不可运行。通用模式保持原手动流程。
+本次 TH67+ PCB Ver. 6.1 / Win7 SP1 x64 使用通用手动驱动流程，执行 `current\Build\03_Rebuild_And_Verify_Win7_Deployment.cmd`。不要执行 04；原有可选自动驱动配置保留，不用于本次部署。
 
 进入审计模式后，安装主板芯片组、存储控制器、网卡、声卡、显卡等必要驱动。需要重启时先完成重启，确保设备管理器无待处理的必要驱动问题。
 
@@ -260,7 +261,7 @@ reagentc /info
 | 无法从 DVD 以 UEFI 启动 | UltraISO 保存后的 El Torito UEFI 光盘启动项、主板 UEFI/CSM、刻录质量 |
 | 安装时提示找不到映像 | `sources\install.wim` 未覆盖、专业版映像内部名称是否正确 |
 | 审计初始化失败 | `C:\FactoryAutomation\Logs\audit-console.txt`、光盘标记、WinRE、磁盘与分区编号 |
-| 提示 `shrink.started` | 上次分区收缩过程可能被中断；先查看分区现状，禁止盲目重试 |
+| 安装阶段分区失败 | 检查 X:\FactoryDisk.log、UEFI 启动及磁盘现状，禁止盲目重试 |
 | 桌面继续脚本失败 | `continue-console.txt`、未完成的重启、Sysprep 日志 |
 | WinPE 无法自动启动 | UEFI BCD 加载、WinPE WIM、`boot.sdi` 和内部分区路径 |
 | ImageX 捕获失败 | 专用 WinPE 中的 `capture.log`、Recovery 剩余空间和微软记录的旧版 ImageX/WinPE 3.0 故障（升级 PE 不代表 ImageX 已修复） |

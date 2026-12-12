@@ -25,14 +25,14 @@ Preparation:
 
 Automated target flow (single internal Disk 0):
 - UEFI boot automatically ERASES Disk 0 and builds ESP 100 MiB, MSR 128 MiB, Windows remainder.
-- Automatically enter Audit Mode. Audit script preflights DVD, WinRE, PE and partition layout; shrinks Windows by 32 GiB and creates Recovery at the end.
-- Generic build: manually install drivers. TH67+ PCB Ver. 6.1 profile: use Build\04_Build_TH67_Full_Drivers.cmd after reviewing all original driver packages and the manifest (see current/Drivers/TH67/README.md); Audit Mode automatically installs applicable packages and resumes after Setup-managed reboots. Physical verification is still required. In Audit Mode run desktop 驱动安装完成后继续.cmd only once when finished.
+- Automatically enter Audit Mode. Audit script preflights DVD, WinRE, PE and the four pre-created partitions; maps Recovery without resizing or creating partitions.
+- For this TH67+ deployment use build 03; manually install all drivers in Audit Mode. Run desktop 驱动安装完成后继续.cmd only once when finished.
 - Sysprep /oobe /quit runs, then an isolated BCD WinPE one-time entry is created; machine reboots.
 - WinPE uses ImageX to capture and verify a single-image OOBE WIM; Recovery GPT attributes are changed only after capture succeeds.
 - Windows reboots to OOBE. Verify reagentc /info, F8 WinRE and a full restoration with an external backup available.
 
 Safety:
-- shrink.started prevents blindly shrinking twice after partial failure.
+- PrepareFactoryDisk.cmd runs in windowsPE before OS installation, erases Disk 0 and creates EFI, MSR, Windows and final 32 GiB Recovery. Inspect X:\FactoryDisk.log on failure; do not blindly restart the wipe.
 - sealed.flag prevents running Sysprep twice.
 - Capture failures stop without reboot or formatting Windows.
 - The factory WIM does not include EFI. Create an external whole-disk backup.

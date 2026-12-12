@@ -2,8 +2,8 @@
 
 ## 已修复（代码检查）
 - 构建目录补充 `Win7MergedDisc.tag`，与审计模式中的光盘检测对应。
-- 光盘标记和源 install.wim 的检查移到收缩 C 盘之前；增加盘符占用及 WinRE 寻找备用位置的检查。
-- 增加 `shrink.started`，防止首次失败后自动再次收缩 C 盘。
+- 2026-12-13 修订：安装阶段创建四个分区；审核阶段只映射 Recovery，检查光盘、WinRE 和盘符。
+- 新版 windowsPE 分区脚本、UEFI 检测和失败中止须在 Win7 SP1 Setup 实机验证；不再使用旧审核收缩逻辑。
 - 增加 `sealed.flag`，防止重复 Sysprep。
 - 调整为 Sysprep `/oobe /quit` 完成后，再写入一次性 BCD 启动项并显式重启。
 - 捕获 BCD RAMDisk 使用独立设备选项，不覆盖 WinRE 共用的 `{ramdiskoptions}`。

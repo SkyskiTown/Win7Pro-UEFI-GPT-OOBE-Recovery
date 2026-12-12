@@ -2,6 +2,7 @@
 setlocal EnableExtensions
 set "STAGE=C:\Win7UltraISO_Additions"
 if not exist "%STAGE%\Autounattend.xml" goto FAIL
+if not exist "%STAGE%\PrepareFactoryDisk.cmd" goto FAIL
 if not exist "%STAGE%\Win7MergedDisc.tag" goto FAIL
 set "AIKENTRY="
 for %%F in (

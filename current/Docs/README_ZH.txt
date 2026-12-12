@@ -7,7 +7,7 @@
 一、组件分工
 Windows 7 提供 WinRE（Winre.wim）。Windows AIK 完整版提供 ImageX 等部署工具，SP1 补充包将 WinPE 基础映像更新至 3.1。本项目要求两者均安装，WinPE 3.1 实机捕获及恢复尚未验收。
 使用 UltraISO 打开原版 Windows 7 ISO，手动合并准备好的文件目录，不使用 oscdimg 生成 ISO，也不在 DVD 中嵌套 AIK.iso。
-光盘根目录保留 Windows 7 原始文件、Autounattend.xml、Win7MergedDisc.tag；AIK 原版文件位于 AIK 目录，额外恢复脚本位于 sources\$OEM$ 中。
+光盘根目录保留 Windows 7 原始文件、Autounattend.xml、PrepareFactoryDisk.cmd、Win7MergedDisc.tag；AIK 原版文件位于 AIK 目录，额外恢复脚本位于 sources\$OEM$ 中。
 
 二、制作电脑
 1. 在 Windows 7 SP1 x64 制作电脑下载两个简体中文 ISO（必须均为 zh-CN，不混用英文）：
@@ -31,17 +31,18 @@ Windows 7 提供 WinRE（Winre.wim）。Windows AIK 完整版提供 ImageX 等�
 9. ISO 总容量必须小于实际 DVD DL 可刻录容量。只看文件夹名字不足以确认完整。
 
 三、目标电脑的自动流程
+安装前由 PrepareFactoryDisk.cmd 清空 Disk 0 并创建 EFI、MSR、Windows、Recovery 四个分区, 之后才安装系统。
 1. 仅连接一块目标硬盘与 DVD 光驱，以 UEFI 方式启动光盘；安装应答文件自动清空磁盘 0。
 2. Windows Setup 建立 ESP 100 MiB、MSR 128 MiB、Windows 余下空间（Windows 7 默认 1 MiB 对齐）。
-3. 安装完成自动进入 Audit Mode。脚本检查光盘、磁盘、WinRE、WinPE 后收缩系统分区 32 GiB，并在末尾创建 Recovery。
-4. 桌面出现「驱动安装完成后继续.cmd」。通用模式手动安装驱动；TH67+ Ver. 6.1 专用模式自动安装所有适用原厂包，按需由 Setup 重启续装。专用模式先阅读 current/Drivers/TH67/README.md，使用 Build\04_Build_TH67_Full_Drivers.cmd；原厂包及静默参数尚待审核。
+3. 安装完成自动进入 Audit Mode。脚本检查光盘、磁盘、WinRE、WinPE，映射安装前已创建的末尾 32 GiB Recovery，不再调整分区。
+4. 桌面出现「驱动安装完成后继续.cmd」。本次 TH67+ 使用通用 03 构建模式，手动安装全部驱动。
 5. 驱动安装完毕运行该批处理。程序检查恢复文件和重启需求，执行 Sysprep /oobe /quit，之后配置专用的一次性 BCD WinPE 启动项并重启。
 6. WinPE 离线使用 ImageX 捕获并验证单索引 install.wim。成功后才隐藏 GPT Recovery，并重启进入首次 OOBE。
 7. 完成 OOBE 后检查 reagentc /info、F8「修复计算机」和完整还原流程，实际恢复验证必须在外部备份已完成的前提下进行。
 
 四、失败保护
 - 缺失光盘标记、WinRE、WinPE、盘符或分区结构时停止，不应强行继续。
-- shrink.started 防止中断后重复收缩；若该标记存在，需人工查看日志及分区，不能反复运行。
+- 分区在 windowsPE 阶段完成; 出错请检查 X:\FactoryDisk.log, 不要盲目重新启动清盘。
 - sealed.flag 防止重复 Sysprep；若 BCD 配置失败，请先修复再重启。
 - 捕获失败时 WinPE 停止并保留日志，不格式化 Windows；若隐藏操作失败，也停止自动重启。
 - 捕获成功不等于 Windows 7 F8 内置重装程序已经通过验证，更不等于包含 EFI 的整盘备份。

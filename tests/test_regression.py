@@ -34,26 +34,28 @@ class Configuration(unittest.TestCase):
         self.assertEqual(passes, ["windowsPE", "oobeSystem", "auditUser"])
 
     def test_wipes_only_declared_disk_zero(self):
-        disk = self.answer.find(".//w:DiskConfiguration/w:Disk", NS)
-        self.assertEqual(disk.findtext("w:DiskID", namespaces=NS), "0")
-        self.assertEqual(disk.findtext("w:WillWipeDisk", namespaces=NS), "true")
+        self.assertIsNone(self.answer.find(".//w:DiskConfiguration", NS))
+        disk = source(P / "PrepareFactoryDisk.cmd")
+        self.assertEqual(re.findall(r"echo select disk (\d+)", disk), ["0"])
+        self.assertIn("echo clean", disk)
+        self.assertNotIn("clean all", disk)
+        self.assertLess(disk.index("PEFirmwareType"), disk.index("echo clean"))
 
     def test_partition_layout_and_order(self):
-        partitions = self.answer.findall(".//w:CreatePartitions/w:CreatePartition", NS)
-        self.assertEqual(len(partitions), 3)
-        self.assertEqual([(p.findtext("w:Order", namespaces=NS),
-                           p.findtext("w:Type", namespaces=NS))
-                          for p in partitions],
-                         [("1", "EFI"), ("2", "MSR"), ("3", "Primary")])
-        self.assertEqual(partitions[0].findtext("w:Size", namespaces=NS), "100")
-        self.assertEqual(partitions[1].findtext("w:Size", namespaces=NS), "128")
-        self.assertEqual(partitions[2].findtext("w:Extend", namespaces=NS), "true")
+        disk = source(P / "PrepareFactoryDisk.cmd")
+        commands = ["echo convert gpt", "echo create partition efi size=100",
+                    "echo create partition msr size=128", "echo create partition primary\n",
+                    "echo format quick fs=ntfs label=Windows",
+                    "echo shrink desired=32768 minimum=32768",
+                    "echo create partition primary size=32768",
+                    "echo format quick fs=ntfs label=FACTORYREC"]
+        self.assertEqual(sorted(disk.index(c) for c in commands), [disk.index(c) for c in commands])
+        self.assertNotIn("noerr", disk.lower().replace("do not use noerr", ""))
+        self.assertIn("if errorlevel 1 goto FAIL", disk)
+        self.assertIn("goto FAIL", disk[disk.index(":FAIL\n"):])
 
     def test_filesystem_and_os_target(self):
-        mods = self.answer.findall(".//w:ModifyPartitions/w:ModifyPartition", NS)
-        self.assertEqual([(m.findtext("w:PartitionID", namespaces=NS),
-                           m.findtext("w:Format", namespaces=NS))
-                          for m in mods], [("1", "FAT32"), ("3", "NTFS")])
+        self.assertIn("echo format quick fs=fat32 label=System", source(P / "PrepareFactoryDisk.cmd"))
         self.assertEqual(self.answer.findtext(".//w:InstallTo/w:DiskID", namespaces=NS), "0")
         self.assertEqual(self.answer.findtext(".//w:InstallTo/w:PartitionID", namespaces=NS), "3")
 
@@ -64,7 +66,8 @@ class Configuration(unittest.TestCase):
         self.assertEqual(self.oobe.findtext(".//w:Reseal/w:Mode", namespaces=NS), "OOBE")
 
     def test_audit_entrypoint_and_file(self):
-        command = self.answer.findtext(".//w:RunSynchronousCommand/w:Path", namespaces=NS)
+        command = self.answer.findtext("w:settings[@pass='auditUser']//w:RunSynchronousCommand/w:Path", namespaces=NS)
+        self.assertIn("PrepareFactoryDisk.cmd", self.answer.findtext("w:settings[@pass='windowsPE']//w:RunSynchronousCommand/w:Path", namespaces=NS))
         self.assertEqual(command.lower(), r"cmd.exe /c c:\factoryautomation\auditstart.cmd")
         self.assertTrue((P / "AuditStart.cmd").is_file())
 
@@ -104,6 +107,8 @@ class BuildAndStaging(unittest.TestCase):
         self.assertIn(r'sources\$OEM$\$1\FactoryAutomation', self.build)
         self.assertIn("Win7MergedDisc.tag", self.build)
         self.assertIn("Win7MergedDisc.tag", self.verify)
+        self.assertIn("PrepareFactoryDisk.cmd", self.build)
+        self.assertIn("PrepareFactoryDisk.cmd", self.verify)
 
     def test_checks_robocopy_errorlevel(self):
         self.assertIn("if errorlevel 8 goto ERROR_COPY", self.build)
@@ -126,31 +131,29 @@ class AuditPhase(unittest.TestCase):
         self.assertIn("Continue_After_Drivers.cmd", self.audit)
         self.assertIn("AuditInitialize.ps1", self.start)
 
-    def test_disc_and_image_preflight_before_shrink(self):
-        i = self.audit.index("Win7MergedDisc.tag")
-        j = self.audit.index("shrink desired=32768")
-        self.assertLess(i, j)
+    def test_disc_and_image_preflight_before_mapping(self):
+        self.assertLess(self.audit.index("Win7MergedDisc.tag"), self.audit.index("'map-recovery'"))
         self.assertIn("sources\\install.wim", self.audit)
         self.assertIn("Get-WmiObject Win32_DiskDrive", self.audit)
         self.assertIn("Expected exactly one physical disk", self.audit)
 
-    def test_shrink_and_recovery_creation(self):
-        self.assertIn("shrink desired=32768 minimum=32768", self.audit)
-        self.assertIn("create partition primary", self.audit)
-        self.assertNotIn("align=1024", self.audit)
-        self.assertIn("label=FACTORYREC", self.audit)
+    def test_audit_uses_precreated_recovery(self):
+        for token in ("shrink desired=", "create partition primary", "format fs=", "shrink.started"):
+            self.assertNotIn(token, self.audit)
         self.assertIn("assign letter=R", self.audit)
+        self.assertIn("R: is occupied by another volume", self.audit)
+        self.assertIn("GetRelated('Win32_LogicalDisk')", self.audit)
+        self.assertIn("Partition 4 is not the pre-created 32 GiB Recovery partition.", self.audit)
 
     def test_idempotency_guard(self):
-        self.assertIn("shrink.started", self.audit)
-        self.assertLess(self.audit.index("shrink.started"), self.audit.index("shrink desired=32768"))
         self.assertIn("audit.ready", self.audit)
-        self.assertIn("Remove-Item (Join-Path $log 'shrink.started')", self.audit)
+        self.assertIn("Audit preparation already completed.", self.audit)
+        self.assertIn("FactoryDisk.started", source(P / "PrepareFactoryDisk.cmd"))
 
     def test_offset_and_partition_count(self):
         self.assertIn("1048576", self.audit)
-        self.assertIn("Expected 3 initial GPT partitions", self.audit)
-        self.assertIn("After create expected 4 partitions", self.audit)
+        self.assertIn("Expected 4 pre-created GPT partitions", self.audit)
+        self.assertIn("C: is not Disk 0 partition 3.", self.audit)
 
     def test_recovery_materials(self):
         for material in ("CapturePE.wim", "boot.sdi", "Winre.wim", "install.wim"):
@@ -249,7 +252,8 @@ class Documentation(unittest.TestCase):
     def test_readme_is_chinese_and_has_safety_warning(self):
         readme = source(ROOT / "README.md")
         self.assertIn("中文", readme)
-        self.assertIn("WillWipeDisk=true", readme)
+        self.assertIn("Disk 0", readme)
+        self.assertIn("PrepareFactoryDisk.cmd", readme)
         self.assertIn("UltraISO", readme)
         self.assertIn("实机", readme)
 
@@ -275,7 +279,7 @@ class TH67FullDriverProfile(unittest.TestCase):
         self.assertIn("reboot.pending", runner)
         self.assertIn("Installer SHA256 mismatch", runner)
         self.assertNotIn("shutdown.exe", runner)
-        self.assertEqual(ET.parse(P / "Autounattend.xml").getroot().findtext(".//w:RunSynchronousCommand/w:WillReboot", namespaces=NS), "OnRequest")
+        self.assertEqual(ET.parse(P / "Autounattend.xml").getroot().findtext("w:settings[@pass='auditUser']//w:RunSynchronousCommand/w:WillReboot", namespaces=NS), "OnRequest")
 
     def test_template_is_not_approved_and_aik_is_zh_cn(self):
         import csv
