@@ -7,7 +7,7 @@
         <RunSynchronousCommand wcm:action="add">
           <Order>1</Order>
           <Description>Create EFI, MSR, Windows and Recovery before Windows installation</Description>
-          <Path>cmd.exe /v:on /c "for %D in (D E F G H I J K L M N O P Q R S T U V W Y Z C) do if exist %D:\Win7MergedDisc.tag if exist %D:\sources\install.wim if exist %D:\PrepareFactoryDisk.cmd (call %D:\PrepareFactoryDisk.cmd &amp; exit /b !errorlevel!) &amp; exit /b 1"</Path>
+          <Path>cmd.exe /v:on /c "for %D in (D E F G H I J K L M N O P Q R S T U V W Y Z C) do if exist %D:\Win7MergedDisc.tag if exist %D:\PrepareFactoryDisk.cmd (call %D:\PrepareFactoryDisk.cmd &amp; exit /b !errorlevel!) &amp; exit /b 1"</Path>
         </RunSynchronousCommand>
       </RunSynchronous>
       <ImageInstall><OSImage>

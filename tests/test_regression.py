@@ -67,7 +67,9 @@ class Configuration(unittest.TestCase):
 
     def test_audit_entrypoint_and_file(self):
         command = self.answer.findtext("w:settings[@pass='auditUser']//w:RunSynchronousCommand/w:Path", namespaces=NS)
-        self.assertIn("PrepareFactoryDisk.cmd", self.answer.findtext("w:settings[@pass='windowsPE']//w:RunSynchronousCommand/w:Path", namespaces=NS))
+        pe_command = self.answer.findtext("w:settings[@pass='windowsPE']//w:RunSynchronousCommand/w:Path", namespaces=NS)
+        self.assertIn("PrepareFactoryDisk.cmd", pe_command)
+        self.assertLessEqual(len(pe_command), 259)
         self.assertEqual(command.lower(), r"cmd.exe /c c:\factoryautomation\auditstart.cmd")
         self.assertTrue((P / "AuditStart.cmd").is_file())
 

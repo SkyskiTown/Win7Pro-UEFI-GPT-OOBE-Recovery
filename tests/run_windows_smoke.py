@@ -27,6 +27,7 @@ def make_fixture(entry="StartCD.exe"):
     for name in CORE:
         (OEM / name).write_bytes(b"fixture")
     (STAGE / "Autounattend.xml").write_text("<mock/>", encoding="ascii")
+    (STAGE / "PrepareFactoryDisk.cmd").write_text("rem mock, never executed", encoding="ascii")
     (STAGE / "Win7MergedDisc.tag").write_text("mock", encoding="ascii")
 
 
@@ -68,6 +69,11 @@ class StagingBatch(unittest.TestCase):
     def test_missing_answer_fails(self):
         make_fixture()
         (STAGE / "Autounattend.xml").unlink()
+        self.assertNotEqual(run_verifier()[0], 0)
+
+    def test_missing_partition_script_fails(self):
+        make_fixture()
+        (STAGE / "PrepareFactoryDisk.cmd").unlink()
         self.assertNotEqual(run_verifier()[0], 0)
 
     def test_missing_aiK_launcher_fails(self):
