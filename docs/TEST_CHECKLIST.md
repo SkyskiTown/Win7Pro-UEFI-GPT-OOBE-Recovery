@@ -12,6 +12,8 @@
 - [ ] Sysprep 返回 OOBE，专用 WinPE 完成离线捕获
 - [ ] ImageX 单索引 WIM 含 Professional 版本标记，校验成功
 - [ ] 脱机 REAgentC 成功登记最终镜像且两个位置均指向 Disk 0 partition 4，保存 reagentc-final-register.txt 和 reagentc-final-info.txt
+- [ ] 两个专用捕获 BCD 对象及 FactoryTools 已清除，原生 WinRE 启动配置保留
+- [ ] 日志已复制并逐个校验至 C:\FactoryAutomation\Logs\FinalCapture，恢复分区无临时捕获文件及识别标记
 - [ ] 恢复分区隐藏且可从 WinRE 访问
 - [ ] 拔出 DVD，OOBE 完成后 reagentc /info 仍指向隐藏分区
 - [ ] 控制面板高级恢复方法及 F8 均显示原生重新安装 Windows，不提示插入安装 DVD

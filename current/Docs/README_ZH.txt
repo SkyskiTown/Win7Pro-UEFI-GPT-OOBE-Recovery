@@ -57,3 +57,5 @@ Windows 7 提供 WinRE（Winre.wim）。Windows AIK 完整版提供 ImageX 等�
 Microsoft ImageX 3.0: https://support.microsoft.com/en-us/topic/imagex-exe-cannot-capture-an-image-in-windows-pe-3-0-on-a-computer-that-is-running-windows-7-or-windows-server-2008-r2-a134ac4c-89a2-8989-a3f7-b03eb4bdef8f
 
 原生恢复：控制面板的高级恢复方法 / F8 修复计算机中的重新安装 Windows；不使用自制还原程序。原生重装可能生成 Windows.old，不保证格式化 C 盘。脱机 REAgentC 调用及恢复尚需实机验证。
+
+捕获及最终注册通过后, 删除专用捕获 BCD 对象和 FactoryTools, 将日志核对并转移至 C:\FactoryAutomation\Logs\FinalCapture, 删除临时识别标记, 再隐藏恢复分区。保留原生 WinRE 及 install.wim。清理失败停止, 不自动重启。实际清理待实机验证。

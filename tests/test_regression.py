@@ -248,6 +248,25 @@ class CapturePhase(unittest.TestCase):
         self.assertNotIn("/index 1", self.cap)
         self.assertLess(self.cap.index("echo remove letter=R"), self.cap.index("echo set id=de94"))
 
+    def test_temporary_capture_cleanup(self):
+        self.assertIn(r'S:\EFI\Microsoft\Boot\BCD', self.cap)
+        self.assertIn("{eb190ba4-56db-439c-99e8-25a904b932e6}", self.cap)
+        self.assertIn("{b2646418-46d1-44f6-9792-151a6427f211}", self.cap)
+        verify = self.cap.index("reagentc-final-info.txt")
+        delete_loader = self.cap.index('/delete %CAPTUREID% /cleanup')
+        delete_ram = self.cap.index('/delete %CAPTURERAM% /cleanup')
+        delete_files = self.cap.index(r"del /f /q R:\FactoryTools\CapturePE.wim")
+        hide = self.cap.index("echo set id=de94")
+        self.assertLess(verify, delete_loader)
+        self.assertLess(delete_loader, delete_ram)
+        self.assertLess(delete_ram, delete_files)
+        self.assertLess(delete_files, hide)
+        self.assertIn(r"fc /b R:\Logs\%%F W:\FactoryAutomation\Logs\FinalCapture\%%F", self.cap)
+        self.assertNotIn("/delete {ramdiskoptions}", self.cap.lower())
+        self.assertNotRegex(self.cap.lower(), r"(?m)^\s*(del|rd)\s+.*r:\\recovery(?:\\|\s|$)")
+        self.assertIn("echo remove letter=S", self.cap)
+        self.assertIn(r"if exist R:\FactoryTools\ goto FAIL", self.cap)
+
     def test_capture_before_hide(self):
         self.assertLess(self.cap.index("factory-capture-success.txt"),
                         self.cap.index("set id=de94bba4-06d1-4d40-a16a-bfd50179d6ac"))

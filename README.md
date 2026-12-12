@@ -297,3 +297,7 @@ reagentc /info
 本项目是个人怀旧系统部署方案，不是微软官方 OEM 一键恢复工具。Windows 7 已结束安全支持，建议仅在可信或隔离的局域网环境使用，避免暴露管理服务、在其中操作敏感账户或依赖其承担重要数据的唯一存储职责。
 
 **开始正式使用前，请先完成 UEFI 启动、磁盘分区、审计模式、一次性 WinPE 启动、ImageX 捕获、F8 恢复以及外部整盘恢复测试。** 详见 [已知问题与验证事项](docs/KNOWN_ISSUES.md)。
+
+### 捕获临时文件清理
+
+最终 WIM 注册及路径验证成功后，在 PE 中通过 EFI 分区的明确 BCD 存储路径仅删除两个私有捕获启动对象，保留原生 WinRE 启动对象与 RAMDisk 配置。随后删除 Recovery 内临时 FactoryTools 和识别标记，将部署日志逐个核对后移至 Windows 分区的 `C:\FactoryAutomation\Logs\FinalCapture`，再移除恢复分区盘符并隐藏。未捕获进 WIM 的最终日志只存在于本次安装的系统中。任何清理失败均停止自动重启；不得盲目重跑捕获。实际 ESP 访问、BCD 删除及 RAM 中运行的 PE 文件清理仍需实机验证。最终恢复分区仅保留原生 WinRE、RecoveryImage 和文件系统自身管理文件。
