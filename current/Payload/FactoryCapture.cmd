@@ -31,7 +31,7 @@ if not exist R:\Logs mkdir R:\Logs
 if not exist R:\Logs goto FAIL
 if exist W:\Windows\Panther\Unattend.xml echo Capturing previously prepared Windows OOBE state. > R:\Logs\capture.log
 if not exist R:\Logs\capture.log echo Starting offline capture. > R:\Logs\capture.log
-REM Do not modify Windows partition: ImageX reads it offline.
+REM ImageX captures the Windows partition offline; later REAgentC updates its recovery registration.
 X:\Windows\System32\imagex.exe /capture W:\ R:\RecoveryImage\install.new.wim "Windows 7 PROFESSIONAL" "Windows 7 Professional SP1 Driver OOBE Factory" /flags "Professional" /compress maximum /verify /check >> R:\Logs\capture.log 2>&1
 if errorlevel 1 goto FAIL
 X:\Windows\System32\imagex.exe /info R:\RecoveryImage\install.new.wim >> R:\Logs\capture.log 2>&1
@@ -52,7 +52,7 @@ W:\Windows\System32\reagentc.exe /info /target W:\Windows > R:\Logs\reagentc-fin
 if errorlevel 1 goto FAIL
 findstr /i /l /c:"\device\harddisk0\partition4\RecoveryImage" R:\Logs\reagentc-final-info.txt >nul
 if errorlevel 1 goto FAIL
-findstr /i /r /c:"\\device\\harddisk0\\partition4\\Recovery\\" R:\Logs\reagentc-final-info.txt >nul
+findstr /i /l /c:"\device\harddisk0\partition4\Recovery" R:\Logs\reagentc-final-info.txt | findstr /i /v /l /c:"\device\harddisk0\partition4\RecoveryImage" >nul
 if errorlevel 1 goto FAIL
 REM Success image is in place. A stock WIM is redundant (original DVD holds it).
 del /f /q R:\RecoveryImage\install.stock.wim >> R:\Logs\capture.log 2>&1
@@ -89,6 +89,7 @@ echo ============================================================
 echo FACTORY CAPTURE STOPPED. Automatic reboot is disabled.
 echo No restoration/format of the Windows system volume was attempted.
 echo Inspect X:\MapFactory.log, X:\HideFactory.log and R:\Logs\capture.log.
+echo Also inspect R:\Logs\reagentc-final-register.txt and reagentc-final-info.txt.
 echo If hidden partition changed, inspect with DiskPart before repeating.
 echo ============================================================
 pause
