@@ -1,11 +1,14 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
-REM Offline capture. This script is embedded in WinPE 3.0, running in X: RAM drive.
+REM Offline capture only, not a restore program. Runs in WinPE 3.1.
 if not exist X:\Windows\System32\imagex.exe goto FAIL
 if exist W:\ goto FAIL
 if exist R:\ goto FAIL
+if exist S:\ goto FAIL
 (
 echo select disk 0
+echo select partition 1
+echo assign letter=S
 echo select partition 3
 echo assign letter=W
 echo select partition 4
@@ -14,12 +17,17 @@ echo exit
 ) > X:\MapFactory.txt
 diskpart /s X:\MapFactory.txt > X:\MapFactory.log 2>&1
 if errorlevel 1 goto FAIL
+if not exist S:\EFI\Microsoft\Boot\BCD goto FAIL
 if not exist W:\Windows\System32\config\SYSTEM goto FAIL
 if not exist R:\FACTORYREC.marker goto FAIL
 findstr /C:"WIN7PRO_FACTORYREC_V1" R:\FACTORYREC.marker >nul
 if errorlevel 1 goto FAIL
 if not exist R:\RecoveryImage\install.wim goto FAIL
-if not exist R:\Recovery\WindowsRE\Winre.wim goto FAIL
+REM Win7 REAgentC can move Winre.wim into a GUID subdirectory.
+dir /a:-d /s /b R:\Recovery\Winre.wim > X:\NativeWinRE.txt 2>nul
+if errorlevel 1 goto FAIL
+if not exist W:\Windows\System32\reagentc.exe goto FAIL
+if not exist W:\FactoryAutomation\Logs\sealed.flag goto FAIL
 if not exist R:\FactoryTools\CapturePE.wim goto FAIL
 if exist R:\RecoveryImage\install.new.wim goto FAIL
 if exist R:\RecoveryImage\install.stock.wim goto FAIL
@@ -27,8 +35,8 @@ if not exist R:\Logs mkdir R:\Logs
 if not exist R:\Logs goto FAIL
 if exist W:\Windows\Panther\Unattend.xml echo Capturing previously prepared Windows OOBE state. > R:\Logs\capture.log
 if not exist R:\Logs\capture.log echo Starting offline capture. > R:\Logs\capture.log
-REM Do not modify Windows partition: ImageX reads it offline.
-X:\Windows\System32\imagex.exe /capture W:\ R:\RecoveryImage\install.new.wim "Windows 7 Professional SP1 Driver OOBE Factory" /compress maximum /verify >> R:\Logs\capture.log 2>&1
+REM ImageX captures the Windows partition offline; later REAgentC updates its recovery registration.
+X:\Windows\System32\imagex.exe /capture W:\ R:\RecoveryImage\install.new.wim "Windows 7 PROFESSIONAL" "Windows 7 Professional SP1 Driver OOBE Factory" /flags "Professional" /compress maximum /verify /check >> R:\Logs\capture.log 2>&1
 if errorlevel 1 goto FAIL
 X:\Windows\System32\imagex.exe /info R:\RecoveryImage\install.new.wim >> R:\Logs\capture.log 2>&1
 if errorlevel 1 goto FAIL
@@ -40,13 +48,73 @@ if errorlevel 1 (
  goto FAIL
 )
 if not exist R:\RecoveryImage\install.wim goto FAIL
+REM Register the FINAL image using Windows 7's own REAgentC (not modern /index syntax).
+REM Offline /target changes the installed Windows, not the temporary capture PE.
+W:\Windows\System32\reagentc.exe /setosimage /path R:\RecoveryImage /target W:\Windows > R:\Logs\reagentc-final-register.txt 2>&1
+if errorlevel 1 goto FAIL
+W:\Windows\System32\reagentc.exe /info /target W:\Windows > R:\Logs\reagentc-final-info.txt 2>&1
+if errorlevel 1 goto FAIL
+findstr /i /l /c:"\device\harddisk0\partition4\RecoveryImage" R:\Logs\reagentc-final-info.txt >nul
+if errorlevel 1 goto FAIL
+findstr /i /l /c:"\device\harddisk0\partition4\Recovery" R:\Logs\reagentc-final-info.txt | findstr /i /v /l /c:"\device\harddisk0\partition4\RecoveryImage" >nul
+if errorlevel 1 goto FAIL
 REM Success image is in place. A stock WIM is redundant (original DVD holds it).
 del /f /q R:\RecoveryImage\install.stock.wim >> R:\Logs\capture.log 2>&1
+if exist R:\RecoveryImage\install.stock.wim goto FAIL
+REM Remove ONLY the private capture loader and its RAMDisk options from the target ESP.
+REM Never delete {ramdiskoptions}, recoverysequence, bootmgr, or the native WinRE loader.
+set "BCDSTORE=S:\EFI\Microsoft\Boot\BCD"
+set "CAPTUREID={eb190ba4-56db-439c-99e8-25a904b932e6}"
+set "CAPTURERAM={b2646418-46d1-44f6-9792-151a6427f211}"
+bcdedit /store "%BCDSTORE%" /enum %CAPTUREID% /v > X:\CaptureLoader.txt 2>&1
+if errorlevel 1 goto FAIL
+findstr /i /l /c:"\FactoryTools\CapturePE.wim" X:\CaptureLoader.txt >nul
+if errorlevel 1 goto FAIL
+bcdedit /store "%BCDSTORE%" /enum %CAPTURERAM% /v > X:\CaptureRam.txt 2>&1
+if errorlevel 1 goto FAIL
+findstr /i /l /c:"\FactoryTools\boot.sdi" X:\CaptureRam.txt >nul
+if errorlevel 1 goto FAIL
+bcdedit /store "%BCDSTORE%" /delete %CAPTUREID% /cleanup > R:\Logs\capture-bcd-cleanup.txt 2>&1
+if errorlevel 1 goto FAIL
+bcdedit /store "%BCDSTORE%" /delete %CAPTURERAM% /cleanup >> R:\Logs\capture-bcd-cleanup.txt 2>&1
+if errorlevel 1 goto FAIL
+bcdedit /store "%BCDSTORE%" /enum all /v > R:\Logs\bcd-after-cleanup.txt 2>&1
+if errorlevel 1 goto FAIL
+findstr /i /l /c:"%CAPTUREID%" /c:"%CAPTURERAM%" R:\Logs\bcd-after-cleanup.txt >nul
+if not errorlevel 1 goto FAIL
+if errorlevel 2 goto FAIL
+REM The capture PE is running from X: RAM. Only remove known temporary files.
+del /f /q R:\FactoryTools\CapturePE.wim R:\FactoryTools\boot.sdi >> R:\Logs\capture.log 2>&1
+if exist R:\FactoryTools\CapturePE.wim goto FAIL
+if exist R:\FactoryTools\boot.sdi goto FAIL
+rd R:\FactoryTools >> R:\Logs\capture.log 2>&1
+if exist R:\FactoryTools\ goto FAIL
+REM Preserve diagnostics on Windows, not on the final hidden Recovery partition.
+if not exist W:\FactoryAutomation\Logs\FinalCapture mkdir W:\FactoryAutomation\Logs\FinalCapture
+if not exist W:\FactoryAutomation\Logs\FinalCapture\ goto FAIL
 REM Save status BEFORE GPT hidden attributes make R: inaccessible.
 > R:\Logs\factory-capture-success.txt echo CAPTURE_VERIFIED_PENDING_HIDE
+copy /y R:\Logs\* W:\FactoryAutomation\Logs\FinalCapture\ > X:\CopyFactoryLogs.txt 2>&1
+if errorlevel 1 goto FAIL
+REM Delete only our known log files after copies exist and compare byte-for-byte.
+for %%F in (capture.log reagentc-final-register.txt reagentc-final-info.txt capture-bcd-cleanup.txt bcd-after-cleanup.txt factory-capture-success.txt) do (
+ if not exist W:\FactoryAutomation\Logs\FinalCapture\%%F goto FAIL
+ fc /b R:\Logs\%%F W:\FactoryAutomation\Logs\FinalCapture\%%F >nul
+ if errorlevel 1 goto FAIL
+ del /f /q R:\Logs\%%F
+ if exist R:\Logs\%%F goto FAIL
+)
+rd R:\Logs
+if exist R:\Logs\ goto FAIL
+REM The marker was only needed to identify the capture partition.
+del /f /q R:\FACTORYREC.marker
+if exist R:\FACTORYREC.marker goto FAIL
 (
 echo select disk 0
+echo select partition 1
+echo remove letter=S
 echo select partition 4
+echo remove letter=R
 echo set id=de94bba4-06d1-4d40-a16a-bfd50179d6ac override
 echo gpt attributes=0x8000000000000001
 echo exit
@@ -65,6 +133,10 @@ findstr /i /c:"de94bba4-06d1-4d40-a16a-bfd50179d6ac" X:\VerifyFactory.log >nul
 if errorlevel 1 goto FAIL
 findstr /i /c:"8000000000000001" X:\VerifyFactory.log >nul
 if errorlevel 1 goto FAIL
+copy /y X:\HideFactory.log W:\FactoryAutomation\Logs\FinalCapture\HideFactory.log >nul
+if errorlevel 1 goto FAIL
+copy /y X:\VerifyFactory.log W:\FactoryAutomation\Logs\FinalCapture\VerifyFactory.log >nul
+if errorlevel 1 goto FAIL
 echo Factory image captured and Recovery hidden. Rebooting to OOBE.
 wpeutil reboot
 exit /b 0
@@ -74,6 +146,8 @@ echo ============================================================
 echo FACTORY CAPTURE STOPPED. Automatic reboot is disabled.
 echo No restoration/format of the Windows system volume was attempted.
 echo Inspect X:\MapFactory.log, X:\HideFactory.log and R:\Logs\capture.log.
+echo Also inspect R:\Logs or W:\FactoryAutomation\Logs\FinalCapture.
+echo If cleanup has started, do not rerun capture without inspecting the existing BCD and files.
 echo If hidden partition changed, inspect with DiskPart before repeating.
 echo ============================================================
 pause

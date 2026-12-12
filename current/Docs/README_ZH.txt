@@ -25,7 +25,7 @@ Windows 7 提供 WinRE（Winre.wim）。Windows AIK 完整版提供 ImageX 等�
    必须显示 6.1.7601 才继续。准备脚本旧版提示可能仍写 WinPE 3.0，实际版本以 DISM 为准。
 4. 用 UltraISO 打开原版 UEFI 可启动的 Windows 7 Professional SP1 x64 ISO。
 5. 将 C:\Win7UltraISO_Additions 内的所有目录和文件合并到打开的 ISO 根目录（sources 子目录必须合并，不能替换）。
-6. 核对根目录有 Win7MergedDisc.tag、Autounattend.xml、AIK；核对原版 sources\install.wim 未被覆盖。
+6. 核对根目录有 Win7MergedDisc.tag、Autounattend.xml、PrepareFactoryDisk.cmd、AIK；核对原版 sources\install.wim 未被覆盖。
 7. 用 AIK 的 ImageX /info 核对 Windows 7 安装映像内部名称匹配应答文件的 Windows 7 PROFESSIONAL。
 8. 检查 UEFI El Torito 光盘启动项仍存在，并在 UEFI 虚拟机测试启动。另存为新 ISO，由 UltraISO 刻录 DVD DL。
 9. ISO 总容量必须小于实际 DVD DL 可刻录容量。只看文件夹名字不足以确认完整。
@@ -33,11 +33,11 @@ Windows 7 提供 WinRE（Winre.wim）。Windows AIK 完整版提供 ImageX 等�
 三、目标电脑的自动流程
 安装前由 PrepareFactoryDisk.cmd 清空 Disk 0 并创建 EFI、MSR、Windows、Recovery 四个分区, 之后才安装系统。
 1. 仅连接一块目标硬盘与 DVD 光驱，以 UEFI 方式启动光盘；安装应答文件自动清空磁盘 0。
-2. Windows Setup 建立 ESP 100 MiB、MSR 128 MiB、Windows 余下空间（Windows 7 默认 1 MiB 对齐）。
+2. Windows Setup 建立 ESP 100 MiB、MSR 128 MiB、Windows 剩余空间及末尾 32 GiB Recovery（Windows 7 默认 1 MiB 对齐）。
 3. 安装完成自动进入 Audit Mode。脚本检查光盘、磁盘、WinRE、WinPE，映射安装前已创建的末尾 32 GiB Recovery，不再调整分区。
 4. 桌面出现「驱动安装完成后继续.cmd」。本次 TH67+ 使用通用 03 构建模式，手动安装全部驱动。
 5. 驱动安装完毕运行该批处理。程序检查恢复文件和重启需求，执行 Sysprep /oobe /quit，之后配置专用的一次性 BCD WinPE 启动项并重启。
-6. WinPE 离线使用 ImageX 捕获并验证单索引 install.wim。成功后才隐藏 GPT Recovery，并重启进入首次 OOBE。
+6. WinPE 离线使用 ImageX 捕获并验证单索引 install.wim。对最终 install.wim 使用 Windows 7 自带 REAgentC 脱机注册并检查路径, 成功后才隐藏 GPT Recovery, 并重启进入首次 OOBE。
 7. 完成 OOBE 后检查 reagentc /info、F8「修复计算机」和完整还原流程，实际恢复验证必须在外部备份已完成的前提下进行。
 
 四、失败保护
@@ -55,3 +55,7 @@ Windows 7 提供 WinRE（Winre.wim）。Windows AIK 完整版提供 ImageX 等�
 - 隐藏分区不等于备份。另存 EFI + Windows + Recovery 的外部完整磁盘镜像。
 
 Microsoft ImageX 3.0: https://support.microsoft.com/en-us/topic/imagex-exe-cannot-capture-an-image-in-windows-pe-3-0-on-a-computer-that-is-running-windows-7-or-windows-server-2008-r2-a134ac4c-89a2-8989-a3f7-b03eb4bdef8f
+
+原生恢复：控制面板的高级恢复方法 / F8 修复计算机中的重新安装 Windows；不使用自制还原程序。原生重装可能生成 Windows.old，不保证格式化 C 盘。脱机 REAgentC 调用及恢复尚需实机验证。
+
+捕获及最终注册通过后, 删除专用捕获 BCD 对象和 FactoryTools, 将日志核对并转移至 C:\FactoryAutomation\Logs\FinalCapture, 删除临时识别标记, 再隐藏恢复分区。保留原生 WinRE 及 install.wim。清理失败停止, 不自动重启。实际清理待实机验证。

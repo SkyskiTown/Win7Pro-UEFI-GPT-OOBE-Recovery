@@ -80,7 +80,8 @@ New-Item 'R:\FactoryTools' -ItemType Directory -Force | Out-Null
 [System.IO.File]::WriteAllText('R:\FACTORYREC.marker','WIN7PRO_FACTORYREC_V1')
 Copy-Item $winre 'R:\Recovery\WindowsRE\Winre.wim' -Force
 Copy-Item "$root\CapturePE.wim" 'R:\FactoryTools\CapturePE.wim' -Force
-Copy-Item "$root\boot.sdi" 'R:\Recovery\WindowsRE\boot.sdi' -Force
+# Capture PE owns its SDI; Windows RE may move its own files on enable.
+Copy-Item "$root\boot.sdi" 'R:\FactoryTools\boot.sdi' -Force
 # Windows 7 reagentc registration uses WinRE and OS image folder paths.
 # A temporary original install.wim is needed before offline factory image capture.
 if([int64](Get-Item $src).Length -ge ([int64](Get-WmiObject Win32_LogicalDisk -Filter "DeviceID='R:'").FreeSpace-500MB)) {Stop-Stage 'Insufficient recovery space for stock install.wim.'}
@@ -94,6 +95,10 @@ if($LASTEXITCODE -ne 0){Stop-Stage 'reagentc /setreimage failed.'}
 if($LASTEXITCODE -ne 0){Stop-Stage 'reagentc /setosimage failed; verify Windows 7 reagentc syntax.'}
 & reagentc.exe /enable
 if($LASTEXITCODE -ne 0){Stop-Stage 'reagentc /enable failed.'}
-& reagentc.exe /info | Out-File (Join-Path $log 'reagentc.txt')
+$nativeInfo=(& reagentc.exe /info | Out-String)
+$nativeRc=$LASTEXITCODE
+$nativeInfo | Out-File (Join-Path $log 'reagentc.txt')
+if($nativeRc -ne 0){Stop-Stage 'reagentc /info failed.'}
+if($nativeInfo -notmatch '\\device\\harddisk0\\partition4\\RecoveryImage(?:\\|\s|$)' -or $nativeInfo -notmatch '\\device\\harddisk0\\partition4\\Recovery(?:\\|\s|$)'){Stop-Stage 'Native RE or OS image is not registered on partition 4; inspect reagentc.txt.'}
 [System.IO.File]::WriteAllText((Join-Path $log 'audit.ready'),'READY')
 Write-Host 'READY. Install all drivers, reboot in Audit Mode as required, then run desktop continuation batch.'
