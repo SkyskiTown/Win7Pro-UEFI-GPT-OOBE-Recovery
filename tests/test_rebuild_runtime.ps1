@@ -84,7 +84,8 @@ try{
     function Test-Path {
         param([string]$LiteralPath,[string]$PathType)
         if($LiteralPath -eq 'Q:\sources\install.wim'){return $true}
-        if($LiteralPath -eq 'Z:\sources\install.wim'){return $false}
+        if($LiteralPath -eq 'Y:\sources\install.swm'){return $true}
+        if($LiteralPath -match '^[YZ]:\\sources\\install(?:1)?\.(wim|swm)$'){return $false}
         throw ('Unexpected path in ISO fixture: '+$LiteralPath)
     }
     try{
@@ -92,6 +93,11 @@ try{
             $v=New-Object PSObject -Property @{DriveLetter=[char]'Q'}
             $paths=@(Get-IsoWimCandidates @($v))
             Must ($paths.Count -eq 1 -and $paths[0] -eq 'Q:\sources\install.wim') 'Incorrect ISO path'
+        }
+        Check 'ISO split WIM first segment accepted' {
+            $v=New-Object PSObject -Property @{DriveLetter=[char]'Y'}
+            $paths=@(Get-IsoWimCandidates @($v))
+            Must ($paths.Count -eq 1 -and $paths[0] -eq 'Y:\sources\install.swm') 'Split WIM not detected'
         }
         Check 'ISO missing or unassigned drive letter ignored' {
             $v=New-Object PSObject -Property @{DriveLetter=[char]'Z'}

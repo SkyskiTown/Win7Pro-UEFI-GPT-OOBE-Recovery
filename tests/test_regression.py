@@ -329,6 +329,14 @@ class Documentation(unittest.TestCase):
 
 
 class SingleBuildEntry(unittest.TestCase):
+    def test_split_wim_export_and_staging(self):
+        build = source(B / "03_Rebuild_And_Verify_Win7_Deployment.cmd")
+        for token in ("Get-SplitWimParts", "Convert-SplitInstallWim", "/Export-Image", "/SWMFile:", "/CheckIntegrity", "/SourceName:Windows 7 PROFESSIONAL", "Incomplete SWM set", "imagex-exported-win7", "README_SWM_REPLACEMENT.txt", "install-wim-sha256.txt"):
+            self.assertIn(token, build)
+        self.assertIn(r"sources\install.wim", build)
+        self.assertLess(build.index("Convert-SplitInstallWim $original $normalized"), build.index("'/Mount-Wim'"))
+        self.assertLess(build.index("Export-Win7NativeTools $iso $toolsDir"), build.index("Remove-Item -LiteralPath $target"))
+
     def test_iso_volume_resolution_and_failure_log(self):
         build = source(B / "03_Rebuild_And_Verify_Win7_Deployment.cmd")
         self.assertIn("[string]$volume.DriveLetter", build)

@@ -118,7 +118,11 @@ function Get-IsoWimCandidates($volumes){
         $letter=[string]$volume.DriveLetter
         if($letter -notmatch '^[A-Za-z]$'){continue}
         $path=('{0}:\sources\install.wim' -f $letter)
-        if(Test-Path -LiteralPath $path -PathType Leaf){$path}
+        if(Test-Path -LiteralPath $path -PathType Leaf){$path;continue}
+        $first=('{0}:\sources\install.swm' -f $letter)
+        if(Test-Path -LiteralPath $first -PathType Leaf){$first;continue}
+        $first=('{0}:\sources\install1.swm' -f $letter)
+        if(Test-Path -LiteralPath $first -PathType Leaf){$first}
     }
 }
 function Resolve-IsoWim($iso){
@@ -142,7 +146,50 @@ function Resolve-IsoWim($iso){
         }
         if($attempt -lt 20){Start-Sleep -Seconds 1}
     }
-    throw ('Cannot locate sources\install.wim on the selected ISO after 20 attempts. See '+$diagnostic)
+    throw ('Cannot locate sources\install.wim or the first install.swm/install1.swm on the selected ISO after 20 attempts. See '+$diagnostic)
+}
+function Get-SplitWimParts($first){
+    $directory=Split-Path -Parent $first
+    $files=@(Get-ChildItem -LiteralPath $directory -Filter 'install*.swm' | Where-Object {!$_.PSIsContainer})
+    $records=@()
+    foreach($file in $files){
+        Require-File $file.FullName
+        $stream=[IO.File]::OpenRead($file.FullName)
+        try{$reader=New-Object IO.BinaryReader($stream);$h=$reader.ReadBytes(208)}finally{$stream.Dispose()}
+        if($h.Length -ne 208 -or [BitConverter]::ToString($h,0,8) -ne '4D-53-57-49-4D-00-00-00'){throw ('Invalid SWM header: '+$file.FullName)}
+        $part=[BitConverter]::ToUInt16($h,40)
+        $total=[BitConverter]::ToUInt16($h,42)
+        $guid=[BitConverter]::ToString($h,24,16)
+        if($part -lt 1 -or $total -lt 2 -or $part -gt $total){throw ('Invalid SWM part number: '+$file.Name)}
+        $expected='install'+$part+'.swm'
+        if($part -eq 1){if($file.FullName -ine $first){throw 'Unexpected first SWM part.'}}
+        elseif($file.Name -ine $expected){throw ('Unexpected SWM part filename: '+$file.Name)}
+        $records+=New-Object PSObject -Property @{Path=$file.FullName;Part=$part;Total=$total;Guid=$guid;Size=$file.Length}
+    }
+    $records=@($records | Sort-Object Part)
+    if($records.Count -lt 2 -or $records.Count -ne $records[0].Total){throw 'Incomplete SWM set.'}
+    for($i=0;$i -lt $records.Count;$i++){
+        $p=$records[$i]
+        if($p.Part -ne ($i+1) -or $p.Total -ne $records.Count -or $p.Guid -ne $records[0].Guid){throw 'SWM set has missing, duplicate or mismatched parts.'}
+    }
+    return $records
+}
+function Convert-SplitInstallWim($first,$destination){
+    $parts=@(Get-SplitWimParts $first)
+    $bytes=[int64]($parts | Measure-Object -Property Size -Sum).Sum
+    $free=(New-Object IO.DriveInfo('C')).AvailableFreeSpace
+    if($free -lt ($bytes+6GB)){throw 'Insufficient free space on C: for SWM export and build. Free space before retrying.'}
+    if(Test-Path -LiteralPath $destination){throw 'Refusing to overwrite an existing exported install.wim.'}
+    $pattern=Join-Path (Split-Path -Parent $first) 'install*.swm'
+    Write-Host ('SWM parts validated: '+$parts.Count)
+    $parts | Format-Table Part,Total,Size,Path -AutoSize | Out-String | Set-Content -LiteralPath (Join-Path $logDir 'split-wim-parts.txt') -Encoding UTF8
+    # Use the Windows 11 DISM export API with all source segments, not binary concatenation.
+    $null=Invoke-Native $dism @('/English','/Export-Image',('/SourceImageFile:'+$first),('/SWMFile:'+$pattern),'/SourceName:Windows 7 PROFESSIONAL',('/DestinationImageFile:'+$destination),'/Compress:max','/CheckIntegrity') 'export-swm'
+    Require-File $destination
+    $stream=[IO.File]::OpenRead($destination)
+    try{$reader=New-Object IO.BinaryReader($stream);$h=$reader.ReadBytes(208)}finally{$stream.Dispose()}
+    if($h.Length -ne 208 -or [BitConverter]::ToString($h,0,8) -ne '4D-53-57-49-4D-00-00-00' -or [BitConverter]::ToUInt16($h,40) -ne 1 -or [BitConverter]::ToUInt16($h,42) -ne 1 -or [BitConverter]::ToUInt32($h,44) -ne 1){throw 'Export did not produce a standalone single-image WIM.'}
+    Write-Host 'PASS: SWM exported to standalone Windows 7 Professional install.wim.'
 }
 function Export-Win7NativeTools($iso,$destination){
     Require-File $iso
@@ -161,6 +208,11 @@ function Export-Win7NativeTools($iso,$destination){
         $original=Resolve-IsoWim $iso
         Write-Host ('Source WIM: '+$original)
         Require-File $original
+        if([IO.Path]::GetExtension($original) -ieq '.swm'){
+            $normalized=Join-Path $logDir 'install.wim'
+            Convert-SplitInstallWim $original $normalized
+            $original=$normalized
+        }
         $info=Invoke-Native $dism @('/English','/Get-WimInfo',('/WimFile:'+$original),'/Name:Windows 7 PROFESSIONAL') 'original-win7-info'
         if($info -notmatch '(?im)^\s*Version\s*:\s*6\.1\.7601\s*$' -or $info -notmatch '(?im)^\s*Architecture\s*:\s*x64\s*$' -or $info -notmatch '(?im)^\s*Edition\s*:\s*Professional\s*$'){throw 'The selected ISO does not contain Windows 7 PROFESSIONAL SP1 x64 with the required image name.'}
         $match=[regex]::Match($info,'(?im)^\s*Index\s*:\s*(\d+)\s*$')
@@ -249,6 +301,13 @@ try{
     $toolsDir=Join-Path $logDir 'Win7NativeTools'
     Export-Win7NativeTools $iso $toolsDir
     $env:WIN7_NATIVE_TOOLS=$toolsDir
+    $normalized=Join-Path $logDir 'install.wim'
+    $converted=Test-Path -LiteralPath $normalized -PathType Leaf
+    if($converted){
+        # Verify that the exported WIM is also readable by the actual Windows 7 AIK ImageX.
+        $null=Invoke-Native $imagex @('/info',$normalized) 'imagex-exported-win7'
+        $normalizedHash=Hash-File $normalized
+    }
     Write-Host '[2/7] Removing old generated directories only...'
     foreach($target in $targets){
         if(Test-Path -LiteralPath $target){
@@ -261,6 +320,15 @@ try{
     if($drive.AvailableFreeSpace -lt 6GB){throw 'Less than 6 GiB free on C: after cleanup. Free space before rebuilding.'}
     Write-Host '[3/7] Running repository clean build (AIK / ImageX)...'
     $null=Invoke-Native $prep @() 'build'
+    if($converted){
+        $newInstall=Join-Path $stage 'sources\install.wim'
+        if(Test-Path -LiteralPath $newInstall){throw 'Unexpected existing staged install.wim.'}
+        [IO.File]::Move($normalized,$newInstall)
+        if((Hash-File $newInstall) -ne $normalizedHash){throw 'Exported install.wim hash mismatch.'}
+        Set-Content -LiteralPath (Join-Path $logDir 'install-wim-sha256.txt') -Value $normalizedHash -Encoding ASCII
+        Set-Content -LiteralPath (Join-Path $stage 'README_SWM_REPLACEMENT.txt') -Encoding ASCII -Value @('SWM source detected. In UltraISO, remove ONLY sources\install*.swm from the new disc image, then merge all staging files including sources\install.wim. Do not delete boot.wim or modify the original ISO. Save as a NEW ISO. Verify final disc capacity and UEFI boot.')
+        Write-Host ('PASS: Standalone install.wim staged: '+$newInstall)
+    }
     Write-Host '[4/7] Checking staging and comparing critical payload files...'
     $null=Invoke-Native $verify @() 'staging'
     $oem=Join-Path $stage 'sources\$OEM$\$1\FactoryAutomation'
@@ -328,6 +396,7 @@ try{
     Write-Host ('Staging: '+$stage)
     Write-Host ('Logs: '+$logDir)
     Write-Host 'Next: open the original Windows 7 SP1 x64 ISO in UltraISO, merge the staging contents (including FactoryNative), save a NEW ISO and test UEFI / capture / recovery in a disposable VM.'
+    if($converted){Write-Host 'SWM source: remove ONLY sources\install*.swm from the edited UltraISO image, then merge the generated sources\install.wim. Do not modify the original ISO.' -ForegroundColor Yellow}
     Write-Host 'Actual boot, DVD capacity, original ISO and full recovery are NOT verified.'
     exit 0
 }catch{

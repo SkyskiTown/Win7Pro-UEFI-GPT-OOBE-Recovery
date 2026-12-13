@@ -61,3 +61,5 @@ Microsoft ImageX 3.0: https://support.microsoft.com/en-us/topic/imagex-exe-canno
 Windows 7 兼容性：安装前读取 Setup Panther UEFI 日志并执行单磁盘只读预检；审核和封装前使用 DiskPart 验证 GPT 分区类型与编号，避免 WMI 漏掉 MSR。ImageX 排除 FactoryAutomation。仅支持简中/英文 DiskPart 输出。旧版系统实际执行尚未验证。
 
 Windows 7 PE 原版工具修订：03 会提示输入实际使用的 Windows 7 Professional SP1 x64 ISO 完整路径，只读提取 findstr.exe、fc.exe 和可用的语言资源，自动注入 CapturePE.wim，并生成光盘根目录 FactoryNative。必须将该目录随其他生成文件一并合并；不使用 Win11 的程序。实际 PE 会探测工具运行能力，失败即停止。无需手动复制工具。
+
+SWM 源镜像：03 自动识别 sources\install.swm（或 install1.swm）及其完整分卷，验证分卷头和编号，用 Windows 11 DISM 导出单索引 Professional WIM，再用原版 ImageX 验证。若生成 C:\Win7UltraISO_Additions\sources\install.wim，在 UltraISO 编辑的新镜像中仅删除旧 sources\install*.swm，再合并全部生成文件（含新 install.wim）；保留 boot.wim、原始 ISO 及 UEFI 启动项。最终 DVD DL 容量需实际核对。普通 WIM 源无需替换。
