@@ -95,6 +95,27 @@ function Invoke-FixtureReagentc{
     }
     return 'mock ok'
 }
+function Write-WimFixture($path,[int]$part,[int]$total,[int64]$length){
+    $header=New-Object byte[] 208
+    [Array]::Copy([byte[]](0x4D,0x53,0x57,0x49,0x4D,0,0,0),$header,8)
+    [Array]::Copy([BitConverter]::GetBytes([uint16]$part),0,$header,40,2)
+    [Array]::Copy([BitConverter]::GetBytes([uint16]$total),0,$header,42,2)
+    [Array]::Copy([BitConverter]::GetBytes([uint32]1),0,$header,44,4)
+    $file=[IO.File]::Create($path)
+    try{$file.Write($header,0,$header.Length);$file.SetLength($length)}finally{$file.Dispose()}
+}
+function Invoke-FixtureImagex{
+    $global:LASTEXITCODE=0
+    if($args[0] -eq '/ref'){
+        Event 'export'
+        if($script:scenario -eq 'split_export_failure'){$global:LASTEXITCODE=7;return 'mock export failure'}
+        if($args[2] -ne '/check' -or $args[3] -ne '/export' -or $args[5] -ne 'Windows 7 PROFESSIONAL'){throw 'Incorrect ImageX split export arguments'}
+        Write-WimFixture $args[6] 1 1 101MB
+        return 'mock export complete'
+    }
+    if($args[0] -eq '/info'){return 'mock info'}
+    throw 'Unexpected ImageX invocation'
+}
 function Write-Fixture([string]$relative,[string]$content){
     $p=Join-Path $script:fixture $relative
     [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($p))
@@ -109,7 +130,7 @@ function Run-Case([string]$scenario,[string]$expected){
         [void][IO.Directory]::CreateDirectory(($script:fixture+'\profile'))
         if($scenario -eq 'existing_r' -or $scenario -eq 'wrong_label'){$script:recoveryLetter='R';[void][IO.Directory]::CreateDirectory(($script:fixture+'\r'))}
         if($scenario -eq 'remap'){$script:recoveryLetter='D'}
-        foreach($rel in @('c\FactoryAutomation\Continue_After_Drivers.cmd','c\FactoryAutomation\CapturePE.wim','c\FactoryAutomation\boot.sdi','c\Windows\System32\Sysprep\Sysprep.exe','dvd\Win7MergedDisc.tag')){
+        foreach($rel in @('c\FactoryAutomation\Continue_After_Drivers.cmd','c\FactoryAutomation\CapturePE.wim','c\FactoryAutomation\boot.sdi','c\FactoryAutomation\imagex.exe','c\Windows\System32\Sysprep\Sysprep.exe','dvd\Win7MergedDisc.tag')){
             Write-Fixture $rel 'fixture'
         }
         if($scenario -ne 'missing_winre'){
@@ -120,14 +141,20 @@ function Run-Case([string]$scenario,[string]$expected){
         if($scenario -eq 'missing_payload'){Remove-Item (Join-Path $script:fixture 'c\FactoryAutomation\CapturePE.wim')}
         $dvd=Join-Path $script:fixture 'dvd\sources\install.wim'
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dvd))
-        $file=[IO.File]::Create($dvd)
-        try{$length=101MB;if($scenario -eq 'small_wim'){$length=10};$file.SetLength($length)}finally{$file.Dispose()}
+        if($scenario -match '^split'){
+            Write-WimFixture (Join-Path (Split-Path -Parent $dvd) 'install.swm') 1 2 51MB
+            if($scenario -ne 'split_missing_part'){Write-WimFixture (Join-Path (Split-Path -Parent $dvd) 'install2.swm') 2 2 50MB}
+        }else{
+            $file=[IO.File]::Create($dvd)
+            try{$length=101MB;if($scenario -eq 'small_wim'){$length=10};$file.SetLength($length)}finally{$file.Dispose()}
+        }
         $text=$original.Replace('C:\',($script:fixture+'\c\')).Replace('R:\',($script:fixture+'\r\'))
         $text=Replace-Checked $text '$env:USERPROFILE' ("'"+$script:fixture+"\profile'")
         $text=Replace-Checked $text '[System.IO.DriveInfo]::GetDrives()' '(Get-FixtureMedia)'
         $text=Replace-Checked $text 'Get-WmiObject ' 'Get-FixtureWmi '
         $text=Replace-Checked $text '& diskpart.exe ' '& Invoke-FixtureDiskpart '
         $text=Replace-Checked $text '& reagentc.exe ' '& Invoke-FixtureReagentc '
+        $text=Replace-Checked $text '& $imagex ' '& Invoke-FixtureImagex '
         $text=Replace-Checked $text 'Start-Process -FilePath ' 'Invoke-FixtureMap -FilePath '
         $text=Replace-Checked $text 'Start-Sleep -Seconds 2' 'Write-Host "fixture: no wait"'
         if($text -match '(?im)(?:&\s+(?:diskpart|reagentc)\.exe\b|^\s*Start-Process\b|Get-WmiObject\b|DriveInfo\]::GetDrives)'){throw 'Unmocked system operation'}
@@ -138,7 +165,7 @@ function Run-Case([string]$scenario,[string]$expected){
         if($expected){
             Assert ($failure -match $expected) ('Unexpected failure '+$scenario+': '+$failure)
             Assert (!(Test-Path $ready)) 'audit.ready created after failure'
-            if($scenario -notmatch '^(map_failure|no_space|fail_|bad_native_path)'){
+            if($scenario -notmatch '^(map_failure|no_space|fail_|bad_native_path|split_export_failure)'){
                 Assert (!($script:events -contains 'map')) 'Unsafe partition mapping'
                 Assert (!($script:events -contains 'setreimage')) 'Unsafe recovery registration'
             }
@@ -149,6 +176,7 @@ function Run-Case([string]$scenario,[string]$expected){
             Assert ((Get-Item (Join-Path $script:fixture 'r\RecoveryImage\install.wim')).Length -eq 101MB) 'WIM copy mismatch'
             Assert (@(Get-ChildItem (Join-Path $script:fixture 'profile\Desktop')).Count -eq 1) 'Missing desktop continuation'
             $sequence='map,disable,setreimage,setosimage,enable,info'
+            if($scenario -eq 'split'){$sequence='map,export,disable,setreimage,setosimage,enable,info'}
             if($scenario -eq 'existing_r'){$sequence='disable,setreimage,setosimage,enable,info'}
             Assert (($script:events -join ',') -eq $sequence) 'Unexpected registration order'
         }
@@ -157,6 +185,9 @@ function Run-Case([string]$scenario,[string]$expected){
 }
 try{
     Run-Case 'success' ''
+    Run-Case 'split' ''
+    Run-Case 'split_missing_part' 'Incomplete SWM set'
+    Run-Case 'split_export_failure' 'SWM export failed'
     Run-Case 'existing_r' ''
     Run-Case 'remap' ''
     Run-Case 'alternate_winre' ''

@@ -130,15 +130,15 @@ dism /Get-WimInfo /WimFile:"C:\Program Files\Windows AIK\Tools\PETools\amd64\win
 
 ### Windows 7 原版命令工具自动补全
 
-03 构建时会要求输入本次实际使用的 Windows 7 Professional SP1 x64 ISO 完整路径。它以只读方式挂载原版 install.wim，自动提取 Windows 7 AMD64 的 `findstr.exe`、`fc.exe` 和可用的 MUI 资源，注入捕获 PE 并生成光盘根目录 `FactoryNative`；不会复制 Win11 版本。请将该目录随其他生成文件全部合并。实际 WinPE 中还会执行命令探测，失败即停止。不要手动跳过校验。
+03 构建时会要求输入本次实际使用的 Windows 7 Professional SP1 x64 ISO 完整路径。它只读识别原版 WIM 或 SWM；对于 SWM，先用原版 ImageX 临时导出完整 WIM（仅制作阶段使用，随后删除），再只读挂载，自动提取 Windows 7 AMD64 的 `findstr.exe`、`fc.exe` 和可用的 MUI 资源，注入捕获 PE 并生成光盘根目录 `FactoryNative`；不会复制 Win11 版本。请将该目录随其他生成文件全部合并。实际 WinPE 中还会执行命令探测，失败即停止。不要手动跳过校验。
 
 ### 4.3 使用 UltraISO 合并并刻录
 
 1. 用 **UltraISO** 打开原版 **Windows 7 Professional SP1 x64** 安装 ISO。
 2. 将 `C:\Win7UltraISO_Additions` 内部的**所有文件和目录**，加入已打开 ISO 的对应目录。
-3. 遇到已有的 `sources\` 目录，选择**合并目录内容**；不要覆盖或删除原版的 `sources\install.wim`、`boot.wim` 或其他安装文件。
+3. 遇到已有的 `sources\` 目录，选择**合并目录内容**；不要覆盖或删除原版的 `sources\install.wim` 或完整 `install*.swm` 分卷、`boot.wim` 或其他安装文件。
 4. 核对新的 ISO 根目录含有 `Autounattend.xml`、`PrepareFactoryDisk.cmd`、`Win7MergedDisc.tag` 和 `AIK\`。确认 `AIK\` 下是展开的真实文件，而非 `AIK.iso`。
-5. 检查 ISO 仍保留 UEFI 光盘启动所需的 El Torito 启动信息。用 ImageX 的 `/info` 核对 `sources\install.wim` 中的专业版映像名称与应答文件的 `Windows 7 PROFESSIONAL` 一致。
+5. 检查 ISO 仍保留 UEFI 光盘启动所需的 El Torito 启动信息。用 ImageX 的 `/info` 核对 `sources\install.wim` 或首个 SWM 中的专业版映像名称与应答文件的 `Windows 7 PROFESSIONAL` 一致。
 6. **另存为新的 ISO**，不要覆盖原版 ISO。
 7. 核对新 ISO 的实际大小未超过 DVD DL 的可刻录容量，并在 UEFI 虚拟机测试是否能启动安装环境。
 8. 使用 UltraISO 的 **「工具 → 刻录光盘映像」** 将新 ISO 刻录到 DVD DL，完成后校验光盘内容。
@@ -151,7 +151,7 @@ DVD ROOT/
 ├── efi/                           (Windows 7 原版)
 ├── sources/
 │   ├── boot.wim                   (保留原版)
-│   ├── install.wim                (保留原版)
+│   ├── install.wim 或 install*.swm (保留原版)
 │   └── $OEM$/
 │       └── $1/
 │           └── FactoryAutomation/
@@ -295,3 +295,7 @@ reagentc /info
 ### 当前回归基线与后续验收
 
 [2026-12-13 实际 CI 测试记录](docs/REGRESSION_REPORT_2026-12-13.md)（提交 `be47f5e`，不是原生 Win7 实机结果）。[验收清单](docs/TEST_CHECKLIST.md) 区分已通过的 CI 与未执行的实机验证。历史兼容性合并记录：[PR #5](https://github.com/SkyskiTown/Win7Pro-UEFI-GPT-OOBE-Recovery/pull/5)。
+
+### SWM 光盘兼容
+
+保留原始 WIM 或 SWM 全部分卷，不替换、不重新拆分，也不在光盘放置额外合并镜像。即使 UltraISO 输出 SWM，安装前检查接受该格式；审核模式验证分卷，并用随 OEM 载荷提供的原版 Windows 7 ImageX 自动导出完整的恢复分区 install.wim。最终出厂捕获和原生恢复仍使用单文件 WIM。Windows 7 实机验收尚未完成。

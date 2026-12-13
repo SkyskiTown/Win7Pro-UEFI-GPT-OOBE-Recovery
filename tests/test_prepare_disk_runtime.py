@@ -67,7 +67,11 @@ class PrepareDiskFixture(unittest.TestCase):
             (root / "sources").mkdir()
             if case != "missing_marker":
                 (root / "Win7MergedDisc.tag").write_text("fixture")
-            if case != "missing_wim":
+            if case in ("split", "split_incomplete", "mixed"):
+                (root / "sources/install.swm").write_text("fixture")
+                if case != "split_incomplete":
+                    (root / "sources/install2.swm").write_text("fixture")
+            if case not in ("missing_wim", "split", "split_incomplete"):
                 (root / "sources/install.wim").write_text("fixture")
             if case != "missing_log":
                 report = "Callback_BootEnvironmentDetect: Detected boot environment: "
@@ -103,10 +107,10 @@ class PrepareDiskFixture(unittest.TestCase):
                 self.assertFalse((x / "FactoryDisk.started").exists())
 
     def test_cases(self):
-        for case in ("success","star_disk","raid","scsi","ata"):
+        for case in ("success","star_disk","raid","scsi","ata","split"):
             with self.subTest(case=case):
                 self.run_case(case,True,["list","detail","prepare"])
-        for case in ("not_pe","missing_marker","missing_wim","missing_log","bios","ambiguous","already_started"):
+        for case in ("not_pe","missing_marker","missing_wim","split_incomplete","mixed","missing_log","bios","ambiguous","already_started"):
             with self.subTest(case=case):
                 self.run_case(case,False,[])
         for case in ("list_failure","no_disk","wrong_disk","multi","multi_star"):

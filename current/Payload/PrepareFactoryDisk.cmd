@@ -3,7 +3,13 @@ setlocal EnableExtensions DisableDelayedExpansion
 REM Runs only in Windows Setup PE. Disk 0 WILL BE ERASED.
 if /i not "%SystemDrive%"=="X:" exit /b 1
 if not exist "%~dp0Win7MergedDisc.tag" goto FAIL
-if not exist "%~dp0sources\install.wim" goto FAIL
+REM Accept a complete WIM or the first part of a split WIM.
+if exist "%~dp0sources\install.wim" (
+ if exist "%~dp0sources\install*.swm" goto FAIL
+) else (
+ if not exist "%~dp0sources\install.swm" if not exist "%~dp0sources\install1.swm" goto FAIL
+ if not exist "%~dp0sources\install2.swm" goto FAIL
+)
 if exist X:\FactoryDisk.started goto FAIL
 REM Setup PE may also omit FINDSTR; use the exact native Windows 7 tool on this DVD.
 set "FINDSTR=%~dp0FactoryNative\findstr.exe"

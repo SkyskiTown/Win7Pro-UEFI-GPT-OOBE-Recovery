@@ -26,16 +26,77 @@ if(!(Test-Path $winre)){
     if($found.Count -eq 1){$winre=$found[0].FullName}
 }
 if(!(Test-Path $winre)){Stop-Stage 'Windows 7 Winre.wim not found. Stopping before disk changes.'}
+function Get-SplitWimParts($first){
+    $directory=Split-Path -Parent $first
+    $files=@(Get-ChildItem -LiteralPath $directory -Filter 'install*.swm' | Where-Object {!$_.PSIsContainer})
+    $records=@()
+    foreach($file in $files){
+        if($file.Length -le 0){throw ('Empty SWM: '+$file.FullName)}
+        $stream=[IO.File]::OpenRead($file.FullName)
+        try{$reader=New-Object IO.BinaryReader($stream);$h=$reader.ReadBytes(208)}finally{$stream.Dispose()}
+        if($h.Length -ne 208 -or [BitConverter]::ToString($h,0,8) -ne '4D-53-57-49-4D-00-00-00'){throw ('Invalid SWM header: '+$file.FullName)}
+        $part=[BitConverter]::ToUInt16($h,40)
+        $total=[BitConverter]::ToUInt16($h,42)
+        $guid=[BitConverter]::ToString($h,24,16)
+        if($part -lt 1 -or $total -lt 2 -or $part -gt $total){throw ('Invalid SWM part number: '+$file.Name)}
+        $expected='install'+$part+'.swm'
+        if($part -eq 1){if($file.FullName -ine $first){throw 'Unexpected first SWM part.'}}
+        elseif($file.Name -ine $expected){throw ('Unexpected SWM part filename: '+$file.Name)}
+        $records+=New-Object PSObject -Property @{Path=$file.FullName;Part=$part;Total=$total;Guid=$guid;Size=$file.Length}
+    }
+    $records=@($records | Sort-Object Part)
+    if($records.Count -lt 2 -or $records.Count -ne $records[0].Total){throw 'Incomplete SWM set.'}
+    for($i=0;$i -lt $records.Count;$i++){
+        $p=$records[$i]
+        if($p.Part -ne ($i+1) -or $p.Total -ne $records.Count -or $p.Guid -ne $records[0].Guid){throw 'SWM set has missing, duplicate or mismatched parts.'}
+    }
+    return $records
+}
+function Export-AuditSplitWim($first,$destination){
+    $imagex=Join-Path $root 'imagex.exe'
+    if(!(Test-Path -LiteralPath $imagex -PathType Leaf)){Stop-Stage 'Original Windows 7 ImageX missing.'}
+    $pattern=Join-Path (Split-Path -Parent $first) 'install*.swm'
+    $previous=$ErrorActionPreference
+    try{
+        $ErrorActionPreference='Continue'
+        & $imagex /ref $pattern /check /export $first 'Windows 7 PROFESSIONAL' $destination 'Windows 7 PROFESSIONAL' 2>&1 | Out-File (Join-Path $log 'stock-swm-export.txt')
+        $rc=$LASTEXITCODE
+    }finally{$ErrorActionPreference=$previous}
+    if($rc -ne 0){Stop-Stage ('SWM export failed, exit '+$rc)}
+    if(!(Test-Path -LiteralPath $destination -PathType Leaf)){Stop-Stage 'Exported WIM missing.'}
+    $stream=[IO.File]::OpenRead($destination)
+    try{$reader=New-Object IO.BinaryReader($stream);$header=$reader.ReadBytes(208)}finally{$stream.Dispose()}
+    if($header.Length -ne 208 -or [BitConverter]::ToString($header,0,8) -ne '4D-53-57-49-4D-00-00-00' -or [BitConverter]::ToUInt16($header,40) -ne 1 -or [BitConverter]::ToUInt16($header,42) -ne 1 -or [BitConverter]::ToUInt32($header,44) -ne 1){Stop-Stage 'Exported WIM is not a standalone single-image WIM.'}
+    & $imagex /info $destination | Out-File (Join-Path $log 'stock-wim-info.txt')
+    if($LASTEXITCODE -ne 0){Stop-Stage 'Exported WIM ImageX info failed.'}
+}
 # Find and validate the prepared optical disc before preparing recovery files.
 $media=$null
+$src=$null
+$split=$false
+$sourceBytes=[int64]0
 foreach($d in [System.IO.DriveInfo]::GetDrives()){
-    if($d.DriveType -eq [System.IO.DriveType]::CDRom -and $d.IsReady -and
-       (Test-Path ($d.Name+'Win7MergedDisc.tag')) -and
-       (Test-Path ($d.Name+'sources\install.wim'))){$media=$d.Name;break}
+    if($d.DriveType -ne [System.IO.DriveType]::CDRom -or !$d.IsReady -or !(Test-Path ($d.Name+'Win7MergedDisc.tag'))){continue}
+    $wim=$d.Name+'sources\install.wim'
+    $swm=$d.Name+'sources\install.swm'
+    $swm1=$d.Name+'sources\install1.swm'
+    $hasSplit=(Test-Path -LiteralPath $swm -PathType Leaf) -or (Test-Path -LiteralPath $swm1 -PathType Leaf)
+    if((Test-Path -LiteralPath $wim -PathType Leaf) -and $hasSplit){Stop-Stage 'Ambiguous DVD: both WIM and SWM installation images.'}
+    if(Test-Path -LiteralPath $wim -PathType Leaf){
+        $media=$d.Name;$src=$wim;$sourceBytes=[int64](Get-Item -LiteralPath $src).Length;break
+    }
+    if($hasSplit){
+        $media=$d.Name;$split=$true
+        $src=$swm
+        if(!(Test-Path -LiteralPath $src -PathType Leaf)){$src=$swm1}
+        $parts=@(Get-SplitWimParts $src)
+        $sourceBytes=[int64]($parts | Measure-Object -Property Size -Sum).Sum
+        if(!(Test-Path -LiteralPath (Join-Path $root 'imagex.exe') -PathType Leaf)){Stop-Stage 'Original Windows 7 ImageX missing.'}
+        break
+    }
 }
-if(!$media){Stop-Stage 'Prepared Windows 7 DVD with Win7MergedDisc.tag and sources\install.wim not found. No disk changes made.'}
-$src=$media+'sources\install.wim'
-if((Get-Item $src).Length -lt 100MB){Stop-Stage 'DVD install.wim is unexpectedly small; aborting.'}
+if(!$media){Stop-Stage 'Prepared Windows 7 DVD with Win7MergedDisc.tag and a WIM or SWM installation image not found. No disk changes made.'}
+if($sourceBytes -lt 100MB){Stop-Stage 'DVD installation image is unexpectedly small; aborting.'}
 $sys=Get-WmiObject Win32_OperatingSystem
 if($sys.Version -ne '6.1.7601' -or $sys.OSArchitecture -notmatch '64' -or $sys.ProductType -ne 1){Stop-Stage 'Requires Windows 7 SP1 x64 client.'}
 $disk=Get-WmiObject Win32_DiskDrive -Filter 'Index=0'
@@ -113,9 +174,16 @@ Copy-Item "$root\CapturePE.wim" 'R:\FactoryTools\CapturePE.wim' -Force
 Copy-Item "$root\boot.sdi" 'R:\FactoryTools\boot.sdi' -Force
 # Windows 7 reagentc registration uses WinRE and OS image folder paths.
 # A temporary original install.wim is needed before offline factory image capture.
-if([int64](Get-Item $src).Length -ge ([int64](Get-WmiObject Win32_LogicalDisk -Filter "DeviceID='R:'").FreeSpace-500MB)) {Stop-Stage 'Insufficient recovery space for stock install.wim.'}
-Copy-Item $src 'R:\RecoveryImage\install.wim' -Force
-if((Get-Item 'R:\RecoveryImage\install.wim').Length -ne (Get-Item $src).Length){Stop-Stage 'Original install.wim copy length mismatch.'}
+if($sourceBytes -ge ([int64](Get-WmiObject Win32_LogicalDisk -Filter "DeviceID='R:'").FreeSpace-500MB)) {Stop-Stage 'Insufficient recovery space for stock install.wim.'}
+if($split){
+    $pending='R:\RecoveryImage\install.export.wim'
+    if(Test-Path -LiteralPath $pending){Remove-Item -LiteralPath $pending -Force}
+    Export-AuditSplitWim $src $pending
+    Move-Item -LiteralPath $pending -Destination 'R:\RecoveryImage\install.wim' -Force
+}else{
+    Copy-Item $src 'R:\RecoveryImage\install.wim' -Force
+    if((Get-Item 'R:\RecoveryImage\install.wim').Length -ne $sourceBytes){Stop-Stage 'Original install.wim copy length mismatch.'}
+}
 # A pre-existing RE registration can prevent relocation. Disable first if it is enabled.
 $previous=$ErrorActionPreference
 try{$ErrorActionPreference='Continue';& reagentc.exe /disable 2>&1 | Out-File (Join-Path $log 'reagentc-disable.txt')}finally{$ErrorActionPreference=$previous}

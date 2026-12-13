@@ -18,7 +18,7 @@ SCRIPT = ROOT / "current" / "Build" / "01_Verify_Staging_For_UltraISO.cmd"
 STAGE = pathlib.Path(r"C:\Win7UltraISO_Additions")
 OEM = STAGE / "sources" / "$OEM$" / "$1" / "FactoryAutomation"
 CORE = ["CapturePE.wim", "boot.sdi", "AuditInitialize.ps1", "ContinueAfterDrivers.ps1",
-        "AuditStart.cmd", "Continue_After_Drivers.cmd", "OOBE_Unattend.xml"]
+        "AuditStart.cmd", "Continue_After_Drivers.cmd", "OOBE_Unattend.xml", "imagex.exe"]
 
 
 def make_fixture(entry="StartCD.exe"):

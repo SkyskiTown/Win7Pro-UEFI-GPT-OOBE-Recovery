@@ -79,6 +79,8 @@ for %%F in (AuditStart.cmd AuditInitialize.ps1 Continue_After_Drivers.cmd Contin
  copy /Y "%PAYLOAD%\%%F" "%OEM%\%%F" >nul
  if errorlevel 1 goto ERROR_COPY
 )
+copy /Y "%IMGX%" "%OEM%\imagex.exe" >nul
+if errorlevel 1 goto ERROR_COPY
 copy /Y "%PEWORK%\CapturePE.wim" "%OEM%\CapturePE.wim" >nul
 if errorlevel 1 goto ERROR_COPY
 copy /Y "%PEWORK%\ISO\boot\boot.sdi" "%OEM%\boot.sdi" >nul
@@ -97,7 +99,7 @@ echo ADD ALL CONTENTS OF %STAGE% TO THE CORRESPONDING ISO ROOT PATHS.
 echo MERGE sources FOLDER; DO NOT DELETE/REPLACE EXISTING Windows sources FILES.
 echo SAVE AS A NEW ISO IN ULTRAISO; VERIFY UEFI BOOT ENTRY AND DVD DL CAPACITY.
 echo REQUIRED: Verify root Win7MergedDisc.tag is present in the finished UltraISO image.
-echo REQUIRED: Verify original ISO EFI/UEFI boot image and sources/install.wim remain intact.
+echo REQUIRED: Verify original ISO EFI/UEFI boot image and sources/install.wim or all install*.swm remain intact.
 echo NO ISO HAS BEEN CREATED BY THIS SCRIPT.
 exit /b 0
 :ERROR_NATIVE

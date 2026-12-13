@@ -23,7 +23,7 @@ Windows 7 提供 WinRE（Winre.wim）。Windows AIK 完整版提供 ImageX 等�
 3. 双击 current\Build\03_Rebuild_And_Verify_Win7_Deployment.cmd 并允许管理员权限。自动检查原版 AIK, 清理旧生成目录, 调用 00 和 01 并验证。全部驱动在审核模式手动安装。看到 PASS: CLEAN REBUILD AND FILE VERIFICATION COMPLETE. 后, 用原版 Windows SIM 验证两个应答文件; 存在错误时停止。
 4. 用 UltraISO 打开原版 UEFI 可启动的 Windows 7 Professional SP1 x64 ISO。
 5. 将 C:\Win7UltraISO_Additions 内的所有目录和文件合并到打开的 ISO 根目录（sources 子目录必须合并，不能替换）。
-6. 核对根目录有 Win7MergedDisc.tag、Autounattend.xml、PrepareFactoryDisk.cmd、AIK；核对原版 sources\install.wim 未被覆盖。
+6. 核对根目录有 Win7MergedDisc.tag、Autounattend.xml、PrepareFactoryDisk.cmd、AIK；核对原版 sources\install.wim 或完整 install*.swm 未被覆盖。
 7. 用 AIK 的 ImageX /info 核对 Windows 7 安装映像内部名称匹配应答文件的 Windows 7 PROFESSIONAL。
 8. 检查 UEFI El Torito 光盘启动项仍存在，并在 UEFI 虚拟机测试启动。另存为新 ISO，由 UltraISO 刻录 DVD DL。
 9. ISO 总容量必须小于实际 DVD DL 可刻录容量。只看文件夹名字不足以确认完整。
@@ -62,4 +62,4 @@ Windows 7 兼容性：安装前读取 Setup Panther UEFI 日志并执行单磁�
 
 Windows 7 PE 原版工具修订：03 会提示输入实际使用的 Windows 7 Professional SP1 x64 ISO 完整路径，只读提取 findstr.exe、fc.exe 和可用的语言资源，自动注入 CapturePE.wim，并生成光盘根目录 FactoryNative。必须将该目录随其他生成文件一并合并；不使用 Win11 的程序。实际 PE 会探测工具运行能力，失败即停止。无需手动复制工具。
 
-SWM 源镜像：03 自动识别 sources\install.swm（或 install1.swm）及其完整分卷，验证分卷头和编号，用 Windows 11 DISM 导出单索引 Professional WIM，再用原版 ImageX 验证。若生成 C:\Win7UltraISO_Additions\sources\install.wim，在 UltraISO 编辑的新镜像中仅删除旧 sources\install*.swm，再合并全部生成文件（含新 install.wim）；保留 boot.wim、原始 ISO 及 UEFI 启动项。最终 DVD DL 容量需实际核对。普通 WIM 源无需替换。
+SWM 兼容：保留光盘原有 install.wim 或 install*.swm 全部分卷，不替换安装镜像。03 临时导出 WIM，仅用于提取并检查 PE 工具，随后删除；审核模式用原版 ImageX 自动将光盘 SWM 导出到恢复分区为完整 install.wim。原生恢复格式不变。

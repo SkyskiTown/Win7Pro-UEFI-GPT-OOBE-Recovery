@@ -183,8 +183,8 @@ function Convert-SplitInstallWim($first,$destination){
     $pattern=Join-Path (Split-Path -Parent $first) 'install*.swm'
     Write-Host ('SWM parts validated: '+$parts.Count)
     $parts | Format-Table Part,Total,Size,Path -AutoSize | Out-String | Set-Content -LiteralPath (Join-Path $logDir 'split-wim-parts.txt') -Encoding UTF8
-    # Use the Windows 11 DISM export API with all source segments, not binary concatenation.
-    $null=Invoke-Native $dism @('/English','/Export-Image',('/SourceImageFile:'+$first),('/SWMFile:'+$pattern),'/SourceName:Windows 7 PROFESSIONAL',('/DestinationImageFile:'+$destination),'/Compress:max','/CheckIntegrity') 'export-swm'
+    # Use the original Windows 7 ImageX, also used during target audit mode.
+    $null=Invoke-Native $imagex @('/ref',$pattern,'/check','/export',$first,'Windows 7 PROFESSIONAL',$destination,'Windows 7 PROFESSIONAL') 'export-swm'
     Require-File $destination
     $stream=[IO.File]::OpenRead($destination)
     try{$reader=New-Object IO.BinaryReader($stream);$h=$reader.ReadBytes(208)}finally{$stream.Dispose()}
@@ -211,6 +211,7 @@ function Export-Win7NativeTools($iso,$destination){
         if([IO.Path]::GetExtension($original) -ieq '.swm'){
             $normalized=Join-Path $logDir 'install.wim'
             Convert-SplitInstallWim $original $normalized
+            $null=Invoke-Native $imagex @('/info',$normalized) 'imagex-exported-win7'
             $original=$normalized
         }
         $info=Invoke-Native $dism @('/English','/Get-WimInfo',('/WimFile:'+$original),'/Name:Windows 7 PROFESSIONAL') 'original-win7-info'
@@ -242,6 +243,10 @@ function Export-Win7NativeTools($iso,$destination){
         $null=Invoke-Native $dism @('/English','/Unmount-Wim',('/MountDir:'+$sourceMount),'/Discard') 'unmount-original-win7'
         $sourceMounted=$false
         Remove-Item -LiteralPath $sourceMount -Force
+        if($normalized -and (Test-Path -LiteralPath $normalized)){
+            Remove-Item -LiteralPath $normalized -Force
+            Write-Host 'PASS: Temporary merged WIM removed; original SWM parts preserved.'
+        }
         Write-Host 'PASS: Windows 7 AMD64 native findstr.exe and fc.exe exported from the selected ISO (with available MUI resources).'
     }finally{
         if($sourceMounted){
@@ -301,13 +306,6 @@ try{
     $toolsDir=Join-Path $logDir 'Win7NativeTools'
     Export-Win7NativeTools $iso $toolsDir
     $env:WIN7_NATIVE_TOOLS=$toolsDir
-    $normalized=Join-Path $logDir 'install.wim'
-    $converted=Test-Path -LiteralPath $normalized -PathType Leaf
-    if($converted){
-        # Verify that the exported WIM is also readable by the actual Windows 7 AIK ImageX.
-        $null=Invoke-Native $imagex @('/info',$normalized) 'imagex-exported-win7'
-        $normalizedHash=Hash-File $normalized
-    }
     Write-Host '[2/7] Removing old generated directories only...'
     foreach($target in $targets){
         if(Test-Path -LiteralPath $target){
@@ -320,15 +318,6 @@ try{
     if($drive.AvailableFreeSpace -lt 6GB){throw 'Less than 6 GiB free on C: after cleanup. Free space before rebuilding.'}
     Write-Host '[3/7] Running repository clean build (AIK / ImageX)...'
     $null=Invoke-Native $prep @() 'build'
-    if($converted){
-        $newInstall=Join-Path $stage 'sources\install.wim'
-        if(Test-Path -LiteralPath $newInstall){throw 'Unexpected existing staged install.wim.'}
-        [IO.File]::Move($normalized,$newInstall)
-        if((Hash-File $newInstall) -ne $normalizedHash){throw 'Exported install.wim hash mismatch.'}
-        Set-Content -LiteralPath (Join-Path $logDir 'install-wim-sha256.txt') -Value $normalizedHash -Encoding ASCII
-        Set-Content -LiteralPath (Join-Path $stage 'README_SWM_REPLACEMENT.txt') -Encoding ASCII -Value @('SWM source detected. In UltraISO, remove ONLY sources\install*.swm from the new disc image, then merge all staging files including sources\install.wim. Do not delete boot.wim or modify the original ISO. Save as a NEW ISO. Verify final disc capacity and UEFI boot.')
-        Write-Host ('PASS: Standalone install.wim staged: '+$newInstall)
-    }
     Write-Host '[4/7] Checking staging and comparing critical payload files...'
     $null=Invoke-Native $verify @() 'staging'
     $oem=Join-Path $stage 'sources\$OEM$\$1\FactoryAutomation'
@@ -343,6 +332,8 @@ try{
     foreach($name in @('AuditStart.cmd','AuditInitialize.ps1','Continue_After_Drivers.cmd','ContinueAfterDrivers.ps1','OOBE_Unattend.xml')){Same-File (Join-Path $payload $name) (Join-Path $oem $name)}
     Same-File (Join-Path $work 'ISO\boot\boot.sdi') (Join-Path $oem 'boot.sdi')
     Same-File (Join-Path $work 'CapturePE.wim') $wim
+    Same-File $imagex (Join-Path $oem 'imagex.exe')
+    if(Test-Path -LiteralPath (Join-Path $stage 'sources\install.wim')){throw 'Unexpected replacement installation image.'}
     Require-File (Join-Path $stage 'Win7MergedDisc.tag')
     Write-Host 'Checking complete AIK source copy (file names, sizes and SHA-256)...'
     $aikCopy=Join-Path $stage 'AIK'
@@ -396,7 +387,7 @@ try{
     Write-Host ('Staging: '+$stage)
     Write-Host ('Logs: '+$logDir)
     Write-Host 'Next: open the original Windows 7 SP1 x64 ISO in UltraISO, merge the staging contents (including FactoryNative), save a NEW ISO and test UEFI / capture / recovery in a disposable VM.'
-    if($converted){Write-Host 'SWM source: remove ONLY sources\install*.swm from the edited UltraISO image, then merge the generated sources\install.wim. Do not modify the original ISO.' -ForegroundColor Yellow}
+    Write-Host 'Keep all original sources\install.wim or install*.swm files. No replacement installation image is staged.'
     Write-Host 'Actual boot, DVD capacity, original ISO and full recovery are NOT verified.'
     exit 0
 }catch{
