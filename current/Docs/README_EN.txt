@@ -4,7 +4,7 @@ Windows 7 Professional SP1 x64 - UltraISO + AIK Single-DVD Deployment
 STATUS: Static fixes applied. NOT validated end-to-end on Windows 7 UEFI hardware.
 This is a destructive single-disk deployment; keep a complete offline disk backup.
 
-Preparation:
+Preparation (Windows 7 SP1 x64 client only; Windows 11 and Windows Server are not supported hosts for build 03):
 1. On a Windows 7 SP1 x64 preparation PC, download BOTH Microsoft ISO files in Simplified Chinese (zh-CN), NOT English:
    Windows 7 AIK full kit (KB3AIK_CN.iso): https://www.microsoft.com/zh-cn/download/details.aspx?id=5753
    Windows 7 SP1 AIK supplement (waik_supplement_zh-cn.iso): https://www.microsoft.com/zh-cn/download/details.aspx?id=5188

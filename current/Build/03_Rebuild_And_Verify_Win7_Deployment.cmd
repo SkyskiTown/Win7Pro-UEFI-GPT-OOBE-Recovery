@@ -32,6 +32,11 @@ $mounted=$false
 $mountDir=$null
 $dism=Join-Path $env:SystemRoot 'System32\dism.exe'
 if(Test-Path (Join-Path $env:SystemRoot 'Sysnative\dism.exe')){$dism=Join-Path $env:SystemRoot 'Sysnative\dism.exe'}
+function Assert-PreparationHost($os,[int]$pointerSize){
+    if($os.Version -ne '6.1.7601' -or $os.ProductType -ne 1 -or $os.OSArchitecture -notmatch '64' -or $pointerSize -ne 8){
+        throw 'Preparation requires Windows 7 SP1 x64 client and native x64 PowerShell. Windows 11 and Windows Server are not supported preparation hosts.'
+    }
+}
 function Require-File($path){
     if(!(Test-Path -LiteralPath $path -PathType Leaf)){throw ('Missing file: '+$path)}
     if((Get-Item -LiteralPath $path -Force).Length -le 0){throw ('Empty file: '+$path)}
@@ -93,6 +98,7 @@ function Same-File($a,$b){
     Write-Host ('PASS: '+$b)
 }
 try{
+    Assert-PreparationHost (Get-WmiObject Win32_OperatingSystem) ([IntPtr]::Size)
     Write-Host '[1/7] Preflight: check source, AIK, payload and mounted images...'
     $prep=Join-Path $repo 'Build\00_Prepare_Files_For_UltraISO.cmd'
     $verify=Join-Path $repo 'Build\01_Verify_Staging_For_UltraISO.cmd'

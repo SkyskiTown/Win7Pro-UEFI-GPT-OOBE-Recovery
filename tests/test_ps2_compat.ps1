@@ -57,9 +57,16 @@ $fixture=Join-Path ([IO.Path]::GetTempPath()) ('win7-ps2-'+[Guid]::NewGuid().ToS
 [void][IO.Directory]::CreateDirectory($fixture)
 $logDir=$fixture
 try{
-    foreach($name in @('Require-File','Hash-File','Same-File','Assert-NoLinks','Invoke-Native')){
+    foreach($name in @('Assert-PreparationHost','Require-File','Hash-File','Same-File','Assert-NoLinks','Invoke-Native')){
         . (Load-Function $body $name)
     }
+    $win7=New-Object PSObject -Property @{Version='6.1.7601';ProductType=1;OSArchitecture='64-bit'}
+    Assert-PreparationHost $win7 8
+    $win11=New-Object PSObject -Property @{Version='10.0.26100';ProductType=1;OSArchitecture='64-bit'}
+    $refused=$false
+    try{Assert-PreparationHost $win11 8}catch{$refused=$_.Exception.Message -match 'requires Windows 7 SP1 x64'}
+    if(!$refused){throw 'Windows 11 preparation host was not rejected'}
+    Write-Host 'PASS: Win7 preparation host gate on genuine PowerShell 2.0'
     $a=Join-Path $fixture 'a.txt';$b=Join-Path $fixture 'b.txt'
     [IO.File]::WriteAllText($a,'abc',[Text.Encoding]::ASCII)
     [IO.File]::WriteAllText($b,'abc',[Text.Encoding]::ASCII)

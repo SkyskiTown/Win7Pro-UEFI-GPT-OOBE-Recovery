@@ -34,7 +34,7 @@
 | 磁盘 | 目标电脑只有一块内部系统硬盘，安装目标为 **Disk 0** |
 | 部署工具 | **简体中文版 Windows 7 AIK 完整版 + 简体中文版 Windows 7 SP1 AIK 补充包**，在 Windows 7 SP1 x64 制作电脑上安装，使用 WinPE 3.1 |
 | AIK 光盘文件 | 提取为真实文件目录，放入合并光盘的 `AIK\` 文件夹 |
-| 制作电脑 | 能运行 Windows 7 AIK、ImageX 和 UltraISO 的 Windows 电脑 |
+| 制作电脑 | **Windows 7 SP1 x64 客户端（实体机或虚拟机）**；不支持使用 Windows 11 或 Windows Server 执行 03 |
 | Recovery | 计划保留 **32 GiB**；空间不足会导致镜像捕获停止 |
 | 磁盘扇区 | 方案针对 512n / 512e；不将原生 4Kn 硬盘视为已支持 |
 | 恢复保障 | 事先做好外部完整磁盘备份，不以隐藏 Recovery 替代备份 |
@@ -117,13 +117,13 @@ dism /Get-WimInfo /WimFile:"C:\Program Files\Windows AIK\Tools\PETools\amd64\win
 
 在 Win7 SP1 x64 制作电脑上，**只需双击 `current\Build\03_Rebuild_And_Verify_Win7_Deployment.cmd`**。03 自动进行原生 AIK 检查、清理旧生成文件、调用 00/01 并验证；无需单独执行任何测试脚本。
 
-### 一键清理、重新生成及验证（2026-12-07 实测）
+### 一键清理、重新生成及验证
 
 解压完整仓库到任意位置。安装 AIK 完整版并应用 SP1 补充包后，双击 `current\Build\03_Rebuild_And_Verify_Win7_Deployment.cmd` 并允许管理员权限。脚本根据自身位置寻找项目文件，自动运行原生 AIK 检查及 00、01。
 
 **注意：** 脚本会删除 `C:\Win7UltraISO_Additions`、`C:\Win7FactoryPEBuild`、`C:\Win7CapturePE_Backups` 三个生成目录；不要将个人文件存入这些目录。源 AIK、项目源码和原版 ISO 不属于清理范围。若存在已挂载 WIM，脚本会在清理前停止。
 
-用户在 Windows 11 23H2 制作电脑实测重新构建成功，WinPE 6.1.7601 x64、BootIndex=1、引导元数据范围检查、DISM 只读挂载及卸载均通过。DISM 仍显示 WIM Bootable: No；实际 UEFI 启动尚未验证。日志存于 `C:\Win7Rebuild_Logs`。此结果不代表 Windows 7 制作主机、最终 ISO 或完整恢复已通过测试。
+历史记录：2026-12-07 曾在 Windows 11 23H2 对旧版构建脚本进行测试；该记录不属于当前部署版本的原生验收，也不表示 Windows 11 是受支持的制作主机。当前 03 在清理前强制检查 Windows 7 SP1 x64 客户端和原生 x64 PowerShell。
 
 看到 `PASS: CLEAN REBUILD AND FILE VERIFICATION COMPLETE.` 后，先用原版 Windows SIM 验证两个应答文件，再继续下方 UltraISO 合并步骤。
 

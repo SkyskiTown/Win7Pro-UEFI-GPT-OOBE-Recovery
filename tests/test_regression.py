@@ -315,6 +315,8 @@ class SingleBuildEntry(unittest.TestCase):
     def test_resolves_repository_and_runs_native_check_before_cleanup(self):
         build = source(B / "03_Rebuild_And_Verify_Win7_Deployment.cmd")
         self.assertIn("Split-Path -Parent (Split-Path -Parent $env:REBUILD_SELF)", build)
+        self.assertIn("Assert-PreparationHost (Get-WmiObject Win32_OperatingSystem) ([IntPtr]::Size)", build)
+        self.assertLess(build.index("Assert-PreparationHost (Get-WmiObject"), build.index("Invoke-Native $prep"))
         self.assertNotIn(r"C:\Win7Deployment\current", build)
         self.assertIn(r"tests\test_native_aik_win7.ps1", build)
         self.assertIn("'-Version','2'", build)

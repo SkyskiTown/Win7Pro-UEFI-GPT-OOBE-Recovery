@@ -8,7 +8,7 @@ $body=$lines[($i+1)..($lines.Length-1)] -join [Environment]::NewLine
 $tok=$null;$err=$null
 $ast=[System.Management.Automation.Language.Parser]::ParseInput($body,[ref]$tok,[ref]$err)
 if($err.Count){throw ($err | Out-String)}
-foreach($name in @('Require-File','Assert-NoLinks','Invoke-Native','Inspect-PE','Read-WimHeader','Hash-File','Same-File')){
+foreach($name in @('Assert-PreparationHost','Require-File','Assert-NoLinks','Invoke-Native','Inspect-PE','Read-WimHeader','Hash-File','Same-File')){
     $f=@($ast.EndBlock.Statements | Where-Object {$_ -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -eq $name})
     if($f.Count -ne 1){throw "Missing production function: $name"}
     . ([ScriptBlock]::Create($f[0].Extent.Text))
@@ -41,6 +41,11 @@ function New-Wim($path,[uint32]$index=1,[uint64]$offset=208,[uint64]$size=16,[ui
 $wim=Join-Path $fixture 'test.wim'
 $junction=Join-Path $fixture 'links\junction'
 try{
+    Check 'Win7 SP1 x64 preparation host accepted' {Assert-PreparationHost ([pscustomobject]@{Version='6.1.7601';ProductType=1;OSArchitecture='64-bit'}) 8}
+    Check 'Win11 preparation host refused' {Must-Throw {Assert-PreparationHost ([pscustomobject]@{Version='10.0.26100';ProductType=1;OSArchitecture='64-bit'}) 8} 'requires Windows 7 SP1 x64'}
+    Check 'Server 2008 R2 refused' {Must-Throw {Assert-PreparationHost ([pscustomobject]@{Version='6.1.7601';ProductType=3;OSArchitecture='64-bit'}) 8} 'requires Windows 7 SP1 x64'}
+    Check 'Win7 RTM refused' {Must-Throw {Assert-PreparationHost ([pscustomobject]@{Version='6.1.7600';ProductType=1;OSArchitecture='64-bit'}) 8} 'requires Windows 7 SP1 x64'}
+    Check 'Win7 x86 and WOW64 PowerShell refused' {Must-Throw {Assert-PreparationHost ([pscustomobject]@{Version='6.1.7601';ProductType=1;OSArchitecture='32-bit'}) 4} 'requires Windows 7 SP1 x64';Must-Throw {Assert-PreparationHost ([pscustomobject]@{Version='6.1.7601';ProductType=1;OSArchitecture='64-bit'}) 4} 'requires Windows 7 SP1 x64'}
     Check 'valid WIM header' {New-Wim $wim;Must (Read-WimHeader $wim) 'Expected valid'}
     Check 'boot index zero rejected' {New-Wim $wim -index 0;Must (!(Read-WimHeader $wim)) 'Index zero accepted'}
     Check 'index two rejected' {New-Wim $wim -index 2;Must (!(Read-WimHeader $wim)) 'Index two accepted'}
@@ -75,7 +80,14 @@ try{
     & $env:ComSpec /d /c ('rmdir "'+$junction+'"') | Out-Host
     if($LASTEXITCODE -ne 0){throw 'Fixture junction removal failed'}
     # Mock native metadata only; run original Inspect-PE and guard predicates.
-    function Invoke-Native($exe,[string[]]$arguments,$name){return $script:fakeNative}
+    function Invoke-Native($exe,[string[]]$arguments,$name){
+        if($name -eq 'native-aik'){
+            $script:nativeCalls++
+            if($script:nativeFailure){throw 'Native AIK fixture failed, exit code 7'}
+            return $script:fakeNativeAIK
+        }
+        return $script:fakeNative
+    }
     $dism='MOCK-NOT-EXECUTED'
     New-Wim $wim
     $valid=@('Version : 6.1.7601','Architecture : x64','Installation : WindowsPE','WIM Bootable : No') -join [Environment]::NewLine
@@ -92,16 +104,34 @@ try{
     $gate=[ScriptBlock]::Create($body.Substring($a,$b-$a))
     $cleanup=[ScriptBlock]::Create($body.Substring($c,$d-$c))
     $stage=Join-Path $fixture 'stage';$work=Join-Path $fixture 'work';$oldBackups=Join-Path $fixture 'backups'
+    $nativeCheck=Join-Path $fixture 'native-fixture.ps1'
+    $script:nativeCalls=0
+    $script:nativeFailure=$false
+    $script:fakeNativeAIK='WIN7_NATIVE_AIK_FIXTURE_COMPLETE'
     $originalSelf=$env:REBUILD_SELF
     $env:REBUILD_SELF=Join-Path $fixture 'outside.cmd'
     try{
         foreach($p in @($stage,$work,$oldBackups)){[void][IO.Directory]::CreateDirectory($p);[IO.File]::WriteAllText((Join-Path $p 'sentinel'),'old')}
         Check 'registered mount stops cleanup' {$script:fakeNative='Mounted images: 1';Must-Throw {& $gate} 'mounted image may exist';foreach($p in @($stage,$work,$oldBackups)){Must (Test-Path (Join-Path $p 'sentinel')) 'Premature deletion'}}
         Check 'unknown mount output fails closed' {$script:fakeNative='Unknown output';Must-Throw {& $gate} 'mounted image may exist'}
+        Check 'native AIK missing success marker stops cleanup' {
+            $script:fakeNative='No mounted images found.'
+            $script:fakeNativeAIK='Incomplete test'
+            try{Must-Throw {& $gate} 'Native AIK verification did not complete'}finally{$script:fakeNativeAIK='WIN7_NATIVE_AIK_FIXTURE_COMPLETE'}
+            foreach($p in @($stage,$work,$oldBackups)){Must (Test-Path (Join-Path $p 'sentinel')) 'Premature deletion'}
+        }
+        Check 'native AIK nonzero exit stops cleanup' {
+            $script:fakeNative='No mounted images found.'
+            $script:nativeFailure=$true
+            try{Must-Throw {& $gate} 'exit code 7'}finally{$script:nativeFailure=$false}
+            foreach($p in @($stage,$work,$oldBackups)){Must (Test-Path (Join-Path $p 'sentinel')) 'Premature deletion'}
+        }
         Check 'script inside target refused' {$script:fakeNative='No mounted images found.';$old=$env:REBUILD_SELF;try{$env:REBUILD_SELF=Join-Path $stage 'script.cmd';Must-Throw {& $gate} 'Move this script'}finally{$env:REBUILD_SELF=$old}}
         Check 'cleanup only fixture targets and repeat safe' {
             $script:fakeNative='No mounted images found.'
+            $before=$script:nativeCalls
             . $gate
+            Must ($script:nativeCalls -eq ($before+1)) 'Native AIK gate not executed'
             Must ($targets.Count -eq 3) 'Wrong target count'
             foreach($t in $targets){Must ($t.StartsWith($fixture+'\',[StringComparison]::OrdinalIgnoreCase)) 'Unsafe fixture path'}
             & $cleanup
