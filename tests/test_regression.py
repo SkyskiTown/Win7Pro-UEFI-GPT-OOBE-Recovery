@@ -251,7 +251,7 @@ class CapturePhase(unittest.TestCase):
         self.assertIn(r"echo \FactoryAutomation", self.cap)
         self.assertIn(r"/config X:\FactoryCapture.ini", self.cap)
         register = r"reagentc.exe /setosimage /path R:\RecoveryImage /target W:\Windows"
-        info = r"reagentc.exe /info /target W:\Windows"
+        info = r"reagentc.exe /info /target W:\Windows > R:\Logs\reagentc-final-info.txt"
         self.assertLess(self.cap.index(r"move R:\RecoveryImage\install.new.wim R:\RecoveryImage\install.wim"), self.cap.index(register))
         self.assertLess(self.cap.index(register), self.cap.index(info))
         self.assertLess(self.cap.index(info), self.cap.index("factory-capture-success.txt"))
