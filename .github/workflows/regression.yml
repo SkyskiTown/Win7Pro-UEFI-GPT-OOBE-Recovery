@@ -36,3 +36,7 @@ jobs:
       - name: Exercise rebuild helpers and cleanup guards with disposable fixtures
         shell: powershell
         run: '& .\tests\test_rebuild_runtime.ps1'
+
+      - name: Exercise Win7 firmware and partition safety gates on fixtures
+        shell: powershell
+        run: '& .\tests\test_win7_compat_runtime.ps1'
