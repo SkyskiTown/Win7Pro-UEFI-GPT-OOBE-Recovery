@@ -98,6 +98,76 @@ function Same-File($a,$b){
     if((Hash-File $a) -ne (Hash-File $b)){throw ('Copied file differs: '+$b)}
     Write-Host ('PASS: '+$b)
 }
+function Assert-Win7NativeExe($path){
+    Require-File $path
+    $v=(Get-Item -LiteralPath $path).VersionInfo
+    if($v.FileMajorPart -ne 6 -or $v.FileMinorPart -ne 1){throw ('Not a Windows 7 native binary: '+$path)}
+    $stream=[IO.File]::OpenRead($path)
+    try{
+        $reader=New-Object IO.BinaryReader($stream)
+        if($reader.ReadUInt16() -ne 0x5A4D){throw ('Invalid MZ signature: '+$path)}
+        $stream.Position=60
+        $offset=$reader.ReadUInt32()
+        if($offset -gt ($stream.Length-6)){throw ('Invalid PE offset: '+$path)}
+        $stream.Position=$offset
+        if($reader.ReadUInt32() -ne 0x4550 -or $reader.ReadUInt16() -ne 0x8664){throw ('Not an AMD64 executable: '+$path)}
+    }finally{$stream.Dispose()}
+}
+function Export-Win7NativeTools($iso,$destination){
+    Require-File $iso
+    if([IO.Path]::GetExtension($iso) -ine '.iso'){throw 'Select the Windows 7 installation ISO.'}
+    $iso=(Get-Item -LiteralPath $iso).FullName
+    $ownIso=$false
+    $sourceMounted=$false
+    $sourceMount=Join-Path $logDir 'OriginalWin7Mount'
+    try{
+        $diskImage=Get-DiskImage -ImagePath $iso -ErrorAction Stop
+        if(!$diskImage.Attached){
+            $diskImage=Mount-DiskImage -ImagePath $iso -StorageType ISO -PassThru -ErrorAction Stop
+            $ownIso=$true
+        }
+        $volumes=@($diskImage | Get-Volume | Where-Object {$_.DriveLetter -and (Test-Path -LiteralPath ($_.DriveLetter+':\sources\install.wim') -PathType Leaf)})
+        if($volumes.Count -ne 1){throw 'Expected exactly one mounted ISO volume containing sources\install.wim.'}
+        $original=($volumes[0].DriveLetter+':\sources\install.wim')
+        Require-File $original
+        $info=Invoke-Native $dism @('/English','/Get-WimInfo',('/WimFile:'+$original),'/Name:Windows 7 PROFESSIONAL') 'original-win7-info'
+        if($info -notmatch '(?im)^\s*Version\s*:\s*6\.1\.7601\s*$' -or $info -notmatch '(?im)^\s*Architecture\s*:\s*x64\s*$' -or $info -notmatch '(?im)^\s*Edition\s*:\s*Professional\s*$'){throw 'The selected ISO does not contain Windows 7 PROFESSIONAL SP1 x64 with the required image name.'}
+        $match=[regex]::Match($info,'(?im)^\s*Index\s*:\s*(\d+)\s*$')
+        if(!$match.Success){throw 'Unable to determine Professional image index.'}
+        [void][IO.Directory]::CreateDirectory($sourceMount)
+        $null=Invoke-Native $dism @('/English','/Mount-Wim',('/WimFile:'+$original),('/Index:'+$match.Groups[1].Value),('/MountDir:'+$sourceMount),'/ReadOnly','/CheckIntegrity') 'mount-original-win7'
+        $sourceMounted=$true
+        $sys=Join-Path $sourceMount 'Windows\System32'
+        [void][IO.Directory]::CreateDirectory($destination)
+        foreach($tool in @('findstr.exe','fc.exe')){
+            $file=Join-Path $sys $tool
+            Assert-Win7NativeExe $file
+            $copy=Join-Path $destination $tool
+            Copy-Item -LiteralPath $file -Destination $copy -Force
+            Same-File $file $copy
+            foreach($dir in @(Get-ChildItem -LiteralPath $sys | Where-Object {$_.PSIsContainer -and $_.Name -match '^[a-zA-Z]{2,3}-[a-zA-Z0-9-]+$'})){
+                $mui=Join-Path $dir.FullName ($tool+'.mui')
+                if(Test-Path -LiteralPath $mui -PathType Leaf){
+                    $language=Join-Path $destination $dir.Name
+                    [void][IO.Directory]::CreateDirectory($language)
+                    $muiCopy=Join-Path $language ($tool+'.mui')
+                    Copy-Item -LiteralPath $mui -Destination $muiCopy -Force
+                    Same-File $mui $muiCopy
+                }
+            }
+        }
+        $null=Invoke-Native $dism @('/English','/Unmount-Wim',('/MountDir:'+$sourceMount),'/Discard') 'unmount-original-win7'
+        $sourceMounted=$false
+        Remove-Item -LiteralPath $sourceMount -Force
+        Write-Host 'PASS: Windows 7 AMD64 native findstr.exe and fc.exe exported from the selected ISO (with available MUI resources).'
+    }finally{
+        if($sourceMounted){
+            try{$null=Invoke-Native $dism @('/English','/Unmount-Wim',('/MountDir:'+$sourceMount),'/Discard') 'unmount-original-win7-on-failure';$sourceMounted=$false}
+            catch{Write-Host ('Original WIM unmount failed: '+$_.Exception.Message)}
+        }
+        if($ownIso -and !$sourceMounted){Dismount-DiskImage -ImagePath $iso -ErrorAction Stop}
+    }
+}
 try{
     Assert-PreparationHost (Get-WmiObject Win32_OperatingSystem) ([IntPtr]::Size) $env:PROCESSOR_ARCHITECTURE
     Write-Host '[1/7] Preflight: check source, AIK, payload and mounted images...'
@@ -135,6 +205,12 @@ try{
         Assert-NoLinks $target
     }
     Set-Location -LiteralPath (Join-Path $repo 'Build')
+    Write-Host 'Select the same trusted Windows 7 Professional SP1 x64 ISO that will be edited in UltraISO.'
+    $iso=(Read-Host 'Full path to the Windows 7 ISO (paste or drag the file here)').Trim().Trim('"')
+    if(!$iso){throw 'No source ISO selected; no generated directories have been deleted.'}
+    $toolsDir=Join-Path $logDir 'Win7NativeTools'
+    Export-Win7NativeTools $iso $toolsDir
+    $env:WIN7_NATIVE_TOOLS=$toolsDir
     Write-Host '[2/7] Removing old generated directories only...'
     foreach($target in $targets){
         if(Test-Path -LiteralPath $target){
@@ -153,6 +229,11 @@ try{
     $wim=Join-Path $oem 'CapturePE.wim'
     Same-File (Join-Path $payload 'Autounattend.xml') (Join-Path $stage 'Autounattend.xml')
     Same-File (Join-Path $payload 'PrepareFactoryDisk.cmd') (Join-Path $stage 'PrepareFactoryDisk.cmd')
+    $nativeFiles=@(Get-ChildItem -LiteralPath $toolsDir -Recurse -Force | Where-Object {!$_.PSIsContainer})
+    foreach($file in $nativeFiles){
+        $rel=$file.FullName.Substring($toolsDir.Length+1)
+        Same-File $file.FullName (Join-Path (Join-Path $stage 'FactoryNative') $rel)
+    }
     foreach($name in @('AuditStart.cmd','AuditInitialize.ps1','Continue_After_Drivers.cmd','ContinueAfterDrivers.ps1','OOBE_Unattend.xml')){Same-File (Join-Path $payload $name) (Join-Path $oem $name)}
     Same-File (Join-Path $work 'ISO\boot\boot.sdi') (Join-Path $oem 'boot.sdi')
     Same-File (Join-Path $work 'CapturePE.wim') $wim
@@ -189,6 +270,10 @@ try{
     Require-File (Join-Path $sys32 'wpeinit.exe')
     Require-File (Join-Path $sys32 'cmd.exe')
     foreach($tool in @('diskpart.exe','bcdedit.exe','findstr.exe','fc.exe','wpeutil.exe','wimgapi.dll')){Require-File (Join-Path $sys32 $tool)}
+    foreach($file in $nativeFiles){
+        $rel=$file.FullName.Substring($toolsDir.Length+1)
+        Same-File $file.FullName (Join-Path $sys32 $rel)
+    }
     Same-File (Join-Path $payload 'startnet.cmd') (Join-Path $sys32 'startnet.cmd')
     Same-File (Join-Path $payload 'FactoryCapture.cmd') (Join-Path $sys32 'FactoryCapture.cmd')
     Same-File $imagex (Join-Path $sys32 'imagex.exe')
@@ -204,7 +289,7 @@ try{
     Write-Host 'PASS: CLEAN REBUILD AND FILE VERIFICATION COMPLETE.' -ForegroundColor Green
     Write-Host ('Staging: '+$stage)
     Write-Host ('Logs: '+$logDir)
-    Write-Host 'Next: open the original Windows 7 SP1 x64 ISO in UltraISO, merge the staging contents, save a NEW ISO and test UEFI / capture / recovery in a disposable VM.'
+    Write-Host 'Next: open the original Windows 7 SP1 x64 ISO in UltraISO, merge the staging contents (including FactoryNative), save a NEW ISO and test UEFI / capture / recovery in a disposable VM.'
     Write-Host 'Actual boot, DVD capacity, original ISO and full recovery are NOT verified.'
     exit 0
 }catch{

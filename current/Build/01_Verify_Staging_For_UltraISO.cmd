@@ -4,6 +4,10 @@ set "STAGE=C:\Win7UltraISO_Additions"
 if not exist "%STAGE%\Autounattend.xml" goto FAIL
 if not exist "%STAGE%\PrepareFactoryDisk.cmd" goto FAIL
 if not exist "%STAGE%\Win7MergedDisc.tag" goto FAIL
+for %%F in (findstr.exe fc.exe) do (
+ if not exist "%STAGE%\FactoryNative\%%F" goto FAIL
+ for %%G in ("%STAGE%\FactoryNative\%%F") do if %%~zG EQU 0 goto FAIL
+)
 set "AIKENTRY="
 for %%F in (
  "%STAGE%\AIK\StartCD.exe"

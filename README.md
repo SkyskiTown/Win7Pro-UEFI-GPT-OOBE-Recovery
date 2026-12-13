@@ -128,6 +128,10 @@ dism /Get-WimInfo /WimFile:"C:\Program Files\Windows AIK\Tools\PETools\amd64\win
 
 看到 `PASS: CLEAN REBUILD AND FILE VERIFICATION COMPLETE.` 后，先用原版 Windows SIM 验证两个应答文件，再继续下方 UltraISO 合并步骤。
 
+### Windows 7 原版命令工具自动补全
+
+03 构建时会要求输入本次实际使用的 Windows 7 Professional SP1 x64 ISO 完整路径。它以只读方式挂载原版 install.wim，自动提取 Windows 7 AMD64 的 `findstr.exe`、`fc.exe` 和可用的 MUI 资源，注入捕获 PE 并生成光盘根目录 `FactoryNative`；不会复制 Win11 版本。请将该目录随其他生成文件全部合并。实际 WinPE 中还会执行命令探测，失败即停止。不要手动跳过校验。
+
 ### 4.3 使用 UltraISO 合并并刻录
 
 1. 用 **UltraISO** 打开原版 **Windows 7 Professional SP1 x64** 安装 ISO。

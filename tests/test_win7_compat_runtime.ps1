@@ -22,7 +22,7 @@ try{
     $d=$cmd.IndexOf('> X:\FactoryDiskDetail.txt',$c)
     if($a -lt 0 -or $b -le $a -or $c -lt 0 -or $d -le $c){throw 'Missing production anchors'}
     $gate=$cmd.Substring($a,$b-$a)+$cmd.Substring($c,$d-$c)
-    $gate=$gate.Replace('X:\Windows\Panther\setupact.log','"%~dp0setupact.log"').Replace('X:\FactoryDiskPreflight.log','"%~dp0disks.log"')
+    $gate=$gate.Replace('"%FINDSTR%"','findstr').Replace('X:\Windows\Panther\setupact.log','"%~dp0setupact.log"').Replace('X:\FactoryDiskPreflight.log','"%~dp0disks.log"').Replace('"X:\FactoryDiskRows.txt"','"%~dp0rows.txt"').Replace('> X:\FactoryDiskRows.txt','> "%~dp0rows.txt"')
     # The FOR /F command uses its single-quoted command with a quoted filename.
     $gatePath=Join-Path $fixture 'gate.cmd'
     [IO.File]::WriteAllText($gatePath,("@echo off"+[Environment]::NewLine+$gate+[Environment]::NewLine+"exit /b 0"+[Environment]::NewLine+":FAIL"+[Environment]::NewLine+"exit /b 17"+[Environment]::NewLine),[Text.Encoding]::ASCII)

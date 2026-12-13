@@ -107,7 +107,7 @@ class CaptureFixture(unittest.TestCase):
             root = pathlib.Path(tmp)
             if any(c in str(root) for c in " &%!()"):
                 self.fail("Fixture needs a simple temporary path; refusing unsafe rewrite")
-            for name in ("imagex.exe", "bcdedit.exe", "fc.exe"):
+            for name in ("imagex.exe", "bcdedit.exe", "findstr.exe", "fc.exe"):
                 put(root / "x/Windows/System32" / name)
             script = SOURCE.read_text(encoding="ascii")
             # Replace every native invocation before redirecting drive paths.

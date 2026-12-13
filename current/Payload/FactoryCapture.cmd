@@ -5,6 +5,17 @@ if not exist X:\Windows\System32\imagex.exe goto FAIL
 if exist W:\ goto FAIL
 if exist R:\ goto FAIL
 if exist S:\ goto FAIL
+REM Verify the injected Windows 7 tools actually execute inside this PE before mapping.
+if not exist X:\Windows\System32\findstr.exe goto FAIL
+if not exist X:\Windows\System32\fc.exe goto FAIL
+> X:\FactoryToolProbe.txt echo WIN7_FACTORY_TOOL_PROBE
+findstr /l /x /c:"WIN7_FACTORY_TOOL_PROBE" X:\FactoryToolProbe.txt >nul
+if errorlevel 1 goto FAIL
+findstr /l /x /c:"NOT_THE_PROBE" X:\FactoryToolProbe.txt >nul
+if not errorlevel 1 goto FAIL
+if errorlevel 2 goto FAIL
+fc /b X:\FactoryToolProbe.txt X:\FactoryToolProbe.txt >nul
+if errorlevel 1 goto FAIL
 (
 echo select disk 0
 echo select partition 1

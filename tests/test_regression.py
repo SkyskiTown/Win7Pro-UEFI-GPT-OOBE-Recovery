@@ -87,6 +87,23 @@ class BuildAndStaging(unittest.TestCase):
         self.assertNotIn("oscdimg", self.build.lower())
         self.assertIn("MERGE sources FOLDER", self.build)
 
+    def test_native_win7_console_tools_staged_and_injected(self):
+        rebuild = source(B / "03_Rebuild_And_Verify_Win7_Deployment.cmd")
+        disk = source(P / "PrepareFactoryDisk.cmd")
+        cap = source(P / "FactoryCapture.cmd")
+        self.assertIn("Export-Win7NativeTools $iso $toolsDir", rebuild)
+        self.assertIn("Assert-Win7NativeExe $file", rebuild)
+        self.assertIn("0x8664", rebuild)
+        self.assertIn("'/ReadOnly','/CheckIntegrity'", rebuild)
+        self.assertIn("WIN7_NATIVE_TOOLS", self.build)
+        self.assertIn(r'%STAGE%\FactoryNative', self.build)
+        self.assertIn(r'%PEWORK%\mount\Windows\System32', self.build)
+        self.assertIn(r'%STAGE%\FactoryNative', self.verify)
+        self.assertIn(r'%~dp0FactoryNative\findstr.exe', disk)
+        self.assertLess(disk.index('WIN7_FACTORY_FINDSTR_PROBE'), disk.index('echo clean'))
+        self.assertLess(cap.index('WIN7_FACTORY_TOOL_PROBE'), cap.index('echo select disk 0'))
+        self.assertIn('Same-File $file.FullName (Join-Path $sys32 $rel)', rebuild)
+
     def test_aik_source_variants(self):
         for rel in ("StartCD.exe", r"x64\StartCD.exe", "wAIKAMD64.msi",
                     r"x64\wAIKAMD64.msi", r"amd64\wAIKAMD64.msi"):

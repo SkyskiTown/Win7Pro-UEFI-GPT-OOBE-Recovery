@@ -79,6 +79,8 @@ class PrepareDiskFixture(unittest.TestCase):
                 (x / "FactoryDisk.started").write_text("fixture")
             (root / "events.txt").write_text("")
             source = SOURCE.read_text(encoding="ascii")
+            # Fixture uses the hosted Windows findstr only; real deployment uses the DVD copy.
+            source = source.replace('set "FINDSTR=%~dp0FactoryNative\\findstr.exe"', 'set "FINDSTR=%SystemRoot%\\System32\\findstr.exe"')
             source, count = re.subn(r"(?m)^diskpart /s ", 'call "%~dp0mock.cmd" /s ', source)
             self.assertEqual(count, 3)
             self.assertNotRegex(source.lower(), r"(?m)^\s*(?:diskpart|clean|format|shutdown)(?:\.exe)?\s")

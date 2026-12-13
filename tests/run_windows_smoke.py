@@ -30,6 +30,9 @@ def make_fixture(entry="StartCD.exe"):
     (STAGE / "Autounattend.xml").write_text("<mock/>", encoding="ascii")
     (STAGE / "PrepareFactoryDisk.cmd").write_text("rem mock, never executed", encoding="ascii")
     (STAGE / "Win7MergedDisc.tag").write_text("mock", encoding="ascii")
+    (STAGE / "FactoryNative").mkdir()
+    for name in ("findstr.exe", "fc.exe"):
+        (STAGE / "FactoryNative" / name).write_bytes(b"fixture")
 
 
 def run_verifier():
@@ -96,6 +99,14 @@ class StagingBatch(unittest.TestCase):
             with self.subTest(path=path):
                 make_fixture()
                 path.write_bytes(b"obsolete fixture")
+                self.assertNotEqual(run_verifier()[0], 0)
+                shutil.rmtree(STAGE)
+
+    def test_missing_native_tool_fails(self):
+        for name in ("findstr.exe", "fc.exe"):
+            with self.subTest(name=name):
+                make_fixture()
+                (STAGE / "FactoryNative" / name).unlink()
                 self.assertNotEqual(run_verifier()[0], 0)
                 shutil.rmtree(STAGE)
 

@@ -8,6 +8,9 @@ set "AIKSRC=C:\Win7AIKSource"
 set "STAGE=C:\Win7UltraISO_Additions"
 set "PEWORK=C:\Win7FactoryPEBuild"
 set "PAYLOAD=%~dp0..\Payload"
+if not defined WIN7_NATIVE_TOOLS goto ERROR_NATIVE
+if not exist "%WIN7_NATIVE_TOOLS%\findstr.exe" goto ERROR_NATIVE
+if not exist "%WIN7_NATIVE_TOOLS%\fc.exe" goto ERROR_NATIVE
 set "WAIK=%ProgramFiles%\Windows AIK"
 if not exist "%WAIK%\Tools\PETools\copype.cmd" set "WAIK=%ProgramFiles(x86)%\Windows AIK"
 set "IMGX=%WAIK%\Tools\amd64\imagex.exe"
@@ -56,9 +59,15 @@ copy /Y "%PAYLOAD%\FactoryCapture.cmd" "%PEWORK%\mount\Windows\System32\FactoryC
 if errorlevel 1 goto ERROR_MOUNT
 copy /Y "%IMGX%" "%PEWORK%\mount\Windows\System32\imagex.exe" >nul
 if errorlevel 1 goto ERROR_MOUNT
+REM WinPE 3.1 omits some standard Windows console utilities.
+REM Use only Windows 7 AMD64 files extracted by 03, never the Windows 11 host binaries.
+robocopy "%WIN7_NATIVE_TOOLS%" "%PEWORK%\mount\Windows\System32" /E /R:1 /W:1 /NFL /NDL
+if errorlevel 8 goto ERROR_MOUNT
 "%IMGX%" /unmount /commit "%PEWORK%\mount"
 if errorlevel 1 goto ERROR_PE
 if not exist "%STAGE%" mkdir "%STAGE%"
+robocopy "%WIN7_NATIVE_TOOLS%" "%STAGE%\FactoryNative" /E /R:1 /W:1 /NFL /NDL
+if errorlevel 8 goto ERROR_COPY
 echo [3/5] Preparing Windows 7 installer automation files...
 copy /Y "%PAYLOAD%\Autounattend.xml" "%STAGE%\Autounattend.xml" >nul
 if errorlevel 1 goto ERROR_COPY
@@ -91,6 +100,9 @@ echo REQUIRED: Verify root Win7MergedDisc.tag is present in the finished UltraIS
 echo REQUIRED: Verify original ISO EFI/UEFI boot image and sources/install.wim remain intact.
 echo NO ISO HAS BEEN CREATED BY THIS SCRIPT.
 exit /b 0
+:ERROR_NATIVE
+echo ERROR: Windows 7 native tools not supplied. Run 03 and select the source ISO.
+exit /b 10
 :ERROR_INPUT
 echo ERROR: Windows 7 AIK must be installed on PREP PC, and its extracted CD files must be at %AIKSRC%.
 echo Accepted AIK installer: StartCD.exe or wAIKAMD64.msi in root, x64 or amd64.

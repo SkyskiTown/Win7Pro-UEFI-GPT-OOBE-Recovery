@@ -5,13 +5,22 @@ if /i not "%SystemDrive%"=="X:" exit /b 1
 if not exist "%~dp0Win7MergedDisc.tag" goto FAIL
 if not exist "%~dp0sources\install.wim" goto FAIL
 if exist X:\FactoryDisk.started goto FAIL
+REM Setup PE may also omit FINDSTR; use the exact native Windows 7 tool on this DVD.
+set "FINDSTR=%~dp0FactoryNative\findstr.exe"
+if not exist "%FINDSTR%" goto FAIL
+> X:\FactoryFindstrProbe.txt echo WIN7_FACTORY_FINDSTR_PROBE
+"%FINDSTR%" /l /x /c:"WIN7_FACTORY_FINDSTR_PROBE" X:\FactoryFindstrProbe.txt >nul
+if errorlevel 1 goto FAIL
+"%FINDSTR%" /l /x /c:"NOT_THE_PROBE" X:\FactoryFindstrProbe.txt >nul
+if not errorlevel 1 goto FAIL
+if errorlevel 2 goto FAIL
 REM Win7 Setup records actual firmware detection in its Panther log.
 REM Do not depend on the newer PEFirmwareType registry value.
 if not exist X:\Windows\Panther\setupact.log goto FAIL
-findstr /i /l /c:"Callback_BootEnvironmentDetect: Detected boot environment: BIOS" X:\Windows\Panther\setupact.log >nul
+"%FINDSTR%" /i /l /c:"Callback_BootEnvironmentDetect: Detected boot environment: BIOS" X:\Windows\Panther\setupact.log >nul
 if not errorlevel 1 goto FAIL
 if errorlevel 2 goto FAIL
-findstr /i /l /c:"Callback_BootEnvironmentDetect: Detected boot environment: UEFI" X:\Windows\Panther\setupact.log >nul
+"%FINDSTR%" /i /l /c:"Callback_BootEnvironmentDetect: Detected boot environment: UEFI" X:\Windows\Panther\setupact.log >nul
 if errorlevel 1 goto FAIL
 REM Check physical disk enumeration BEFORE any destructive operation.
 > X:\FactoryDiskPreflight.txt echo list disk
@@ -19,7 +28,9 @@ diskpart /s X:\FactoryDiskPreflight.txt > X:\FactoryDiskPreflight.log 2>&1
 if errorlevel 1 goto FAIL
 set "DISKCOUNT=0"
 set "DISKNUMBER="
-for /f "tokens=1,2,3" %%A in ('findstr /r /c:"^ *[^ ][^ ]*  *[0-9][0-9]*  " /c:"^ *[*]  *[^ ][^ ]*  *[0-9][0-9]*  " X:\FactoryDiskPreflight.log') do (
+"%FINDSTR%" /r /c:"^ *[^ ][^ ]*  *[0-9][0-9]*  " /c:"^ *[*]  *[^ ][^ ]*  *[0-9][0-9]*  " X:\FactoryDiskPreflight.log > X:\FactoryDiskRows.txt
+if errorlevel 1 goto FAIL
+for /f "usebackq tokens=1,2,3" %%A in ("X:\FactoryDiskRows.txt") do (
  set /a DISKCOUNT+=1
  if "%%A"=="*" (set "DISKNUMBER=%%C") else (set "DISKNUMBER=%%B")
 )
@@ -30,7 +41,7 @@ if not "%DISKNUMBER%"=="0" goto FAIL
 diskpart /s X:\FactoryDiskDetail.txt > X:\FactoryDiskDetail.log 2>&1
 if errorlevel 1 goto FAIL
 REM Only accept known internal storage bus types (English/Chinese output values).
-findstr /i /r /c:": *ATA *$" /c:": *SATA *$" /c:": *SCSI *$" /c:": *RAID *$" /c:": *SAS *$" /c:": *IDE *$" X:\FactoryDiskDetail.log >nul
+"%FINDSTR%" /i /r /c:": *ATA *$" /c:": *SATA *$" /c:": *SCSI *$" /c:": *RAID *$" /c:": *SAS *$" /c:": *IDE *$" X:\FactoryDiskDetail.log >nul
 if errorlevel 1 goto FAIL
 REM One internal disk only; disconnect all other disks before booting this DVD.
 REM Do not use NOERR. A failed command must not proceed to OS installation.

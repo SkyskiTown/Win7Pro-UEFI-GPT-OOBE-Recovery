@@ -59,3 +59,5 @@ Microsoft ImageX 3.0: https://support.microsoft.com/en-us/topic/imagex-exe-canno
 捕获及最终注册通过后, 删除专用捕获 BCD 对象和 FactoryTools, 将日志核对并转移至 C:\FactoryAutomation\Logs\FinalCapture, 删除临时识别标记, 再隐藏恢复分区。保留原生 WinRE 及 install.wim。清理失败停止, 不自动重启。实际清理待实机验证。
 
 Windows 7 兼容性：安装前读取 Setup Panther UEFI 日志并执行单磁盘只读预检；审核和封装前使用 DiskPart 验证 GPT 分区类型与编号，避免 WMI 漏掉 MSR。ImageX 排除 FactoryAutomation。仅支持简中/英文 DiskPart 输出。旧版系统实际执行尚未验证。
+
+Windows 7 PE 原版工具修订：03 会提示输入实际使用的 Windows 7 Professional SP1 x64 ISO 完整路径，只读提取 findstr.exe、fc.exe 和可用的语言资源，自动注入 CapturePE.wim，并生成光盘根目录 FactoryNative。必须将该目录随其他生成文件一并合并；不使用 Win11 的程序。实际 PE 会探测工具运行能力，失败即停止。无需手动复制工具。
