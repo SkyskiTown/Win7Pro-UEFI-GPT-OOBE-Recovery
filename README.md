@@ -4,7 +4,7 @@
 
 **光盘使用 UltraISO 制作、保存和刻录。** Windows 7 安装文件与 Windows AIK 光盘的**实际文件目录**会合并到同一张 DVD DL；不会在光盘中再放一个 `AIK.iso`，也不使用部署脚本生成 ISO。
 
-> **部署状态：尚未完成 Windows 7 / UEFI 实机端到端验证。** 目前通过的是 GitHub 上的脚本静态检查，不代表安装、WinPE 自动启动、ImageX 捕获和 F8 出厂恢复都已在实机成功运行。
+> **部署状态：尚未完成 Windows 7 / UEFI 实机端到端验证。** 目前已通过 GitHub 上的静态检查、非破坏性完整流程模拟测试，以及 Windows Server 2022 上实际 PowerShell 2.0 / CLR 2.0 的专项测试，不代表安装、WinPE 自动启动、ImageX 捕获和 F8 出厂恢复都已在实机成功运行。
 >
 > **数据安全：** `Autounattend.xml` 在 windowsPE 阶段调用 `PrepareFactoryDisk.cmd`，脚本会清空 **Disk 0** 的全部现有分区和数据。请先制作可从外部介质恢复的完整磁盘备份，确保磁盘 0 就是目标硬盘，再使用此部署光盘。
 
@@ -113,34 +113,9 @@ dism /Get-WimInfo /WimFile:"C:\Program Files\Windows AIK\Tools\PETools\amd64\win
 
 ### 4.2 生成待合并文件
 
-下载当前仓库 `main` 分支，解压至制作电脑。在具备相应权限的环境下运行：
+本次使用通用手动驱动模式。将 PR #5 的待验收版本解压至 `C:\Win7Deployment`，使 `current` 与 `tests` 直接位于该目录下。正式合并前，main 不代表该待验收版本。
 
-```text
-current\Build\00_Prepare_Files_For_UltraISO.cmd
-```
-
-脚本会使用本机安装的 Windows AIK 制作专用 WinPE、写入 ImageX 和离线捕获脚本，并在以下位置准备要加入 Windows 7 ISO 的文件：
-
-```text
-C:\Win7UltraISO_Additions
-```
-
-生成成功后运行：
-
-```text
-current\Build\01_Verify_Staging_For_UltraISO.cmd
-```
-
-该检查确认必要文件是否存在，**但无法验证 PE 版本、原始 Windows 7 ISO、UEFI 光盘启动项、实际刻录容量或设备兼容性**。以管理员身份在 CMD 中再次确认最终生成的捕获映像：
-
-```cmd
-dism /Get-WimInfo /WimFile:"C:\Win7UltraISO_Additions\sources\$OEM$\$1\FactoryAutomation\CapturePE.wim" /Index:1
-```
-
-只有版本为 `6.1.7601` 才继续合并。现有准备脚本的控制台提示可能仍写着 WinPE 3.0；实际版本由安装后的基础映像决定，以 DISM 输出为准。
-
-如果脚本提示文件缺失、WinPE 挂载失败，或提示暂存目录已存在，应先检查原因。不要直接删除目录后忽略错误。
-
+在 Win7 SP1 x64 制作电脑上，先运行下文的原生 AIK 验收脚本，再运行 03 一键重建脚本。**不要单独运行 00/01，也不要运行可选自动驱动模式 04。** 03 会自动调用 00 和 01；验证失败则不制作 ISO。
 
 ### 一键清理、重新生成及验证（2026-12-07 实测）
 
@@ -150,7 +125,7 @@ dism /Get-WimInfo /WimFile:"C:\Win7UltraISO_Additions\sources\$OEM$\$1\FactoryAu
 
 用户在 Windows 11 23H2 制作电脑实测重新构建成功，WinPE 6.1.7601 x64、BootIndex=1、引导元数据范围检查、DISM 只读挂载及卸载均通过。DISM 仍显示 WIM Bootable: No；实际 UEFI 启动尚未验证。日志存于 `C:\Win7Rebuild_Logs`。此结果不代表 Windows 7 制作主机、最终 ISO 或完整恢复已通过测试。
 
-看到 `PASS: CLEAN REBUILD AND FILE VERIFICATION COMPLETE.` 后，继续下方 UltraISO 合并步骤。
+看到 `PASS: CLEAN REBUILD AND FILE VERIFICATION COMPLETE.` 后，先用原版 Windows SIM 验证两个应答文件，再继续下方 UltraISO 合并步骤。
 
 ### 4.3 使用 UltraISO 合并并刻录
 
@@ -206,7 +181,7 @@ DVD ROOT/
 
 从已制作的 DVD DL 以 UEFI 方式启动后，应答文件预计会自动完成系统分区创建及专业版安装。安装结束后，由 `oobeSystem` 的 `Reseal = Audit` 设置直接进入审计模式。
 
-`AuditInitialize.ps1` 会进行前置检查，然后尝试创建末尾的 Recovery 分区并注册恢复映像。日志默认保存在：
+`AuditInitialize.ps1` 会进行前置检查，映射安装前已创建的末尾 Recovery 分区并注册恢复映像，不创建或调整分区。日志默认保存在：
 
 ```text
 C:\FactoryAutomation\Logs
@@ -317,3 +292,7 @@ powershell.exe -Version 2 -NoProfile -ExecutionPolicy Bypass -File C:\Win7Deploy
 ```
 
 脚本使用实际原版 ImageX 和 DISM，仅捕获/应用新建临时目录，验证 WinPE 3.1 元数据、WIM 文件校验及生产排除规则。日志保留在脚本显示的 Win7NativeAIK 临时目录。要求看到 `WIN7_NATIVE_AIK_FIXTURE_COMPLETE`。GitHub Windows Server 2022 的模拟/PS2 测试不代表本项已通过。之后仍须 03 构建、Win7 WSIM 校验、隔离 UEFI 虚拟机实际安装和原生恢复测试。
+
+### 当前回归基线与后续验收
+
+[2026-12-13 实际 CI 测试记录](docs/REGRESSION_REPORT_2026-12-13.md)（提交 `be47f5e`，不是原生 Win7 实机结果）。[验收清单](docs/TEST_CHECKLIST.md) 区分已通过的 CI 与未执行的实机验证。待验收版本：[PR #5](https://github.com/SkyskiTown/Win7Pro-UEFI-GPT-OOBE-Recovery/pull/5)。

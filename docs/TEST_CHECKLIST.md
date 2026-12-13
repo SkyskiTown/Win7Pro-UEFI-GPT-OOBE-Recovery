@@ -1,4 +1,4 @@
-# 测试检查清单（未执行）
+# 测试检查清单（CI 与原生环境分开记录）
 
 - [ ] 重新制作 UltraISO 合盘 ISO，确认启动映像和容量
 - [ ] 在测试设备上 UEFI 从 DVD DL 成功启动 Win7 安装程序
@@ -31,14 +31,16 @@
 - [ ] PE 在 ImageX 捕获前读取脱机配置；最终注册后再次验证路径
 - [ ] 原安装 Windows 分区的 CapturePE.wim/boot.sdi 临时副本已清除
 
-- [ ] 完整捕获 CMD 的临时文件模拟测试：成功流程、各阶段失败不错误重启；实际 Win7 命令及捕获仍待旧版环境验收。
+- [x] 完整捕获 CMD 的临时文件模拟测试：成功流程、各阶段失败不错误重启；实际 Win7 命令及捕获仍待旧版环境验收。
 
-- [ ] 用真正的 PowerShell 2.0 执行只读检查：powershell.exe -Version 2 -NoProfile -ExecutionPolicy Bypass -File tests\test_ps2_compat.ps1。若 hosted runner 不具备 2.0，明确记为未执行；在 Win7 SP1 VM 补测。该检查不操作真实磁盘、BCD 或 Sysprep。
+- [x] GitHub Server 2022 上用真正的 PowerShell 2.0 执行只读检查：powershell.exe -Version 2 -NoProfile -ExecutionPolicy Bypass -File tests\test_ps2_compat.ps1。若 hosted runner 不具备 2.0，明确记为未执行；在 Win7 SP1 VM 补测。该检查不操作真实磁盘、BCD 或 Sysprep。
 
-- [ ] PowerShell 2.0 完整封装控制流（模拟系统命令、实际临时文件）：正常、前置检查、Sysprep、各 BCD 调用和重启错误。旧 BCD 项必须在 Sysprep 前拦截。
+- [x] PowerShell 2.0 完整封装控制流（模拟系统命令、实际临时文件）：正常、前置检查、Sysprep、各 BCD 调用和重启错误。旧 BCD 项必须在 Sysprep 前拦截。
 
-- [ ] PowerShell 2.0 审核初始化完整模拟：DVD、分区映射、原生恢复注册、失败不得生成 audit.ready；实际 Win7/WinPE 工具仍待验证。
+- [x] PowerShell 2.0 审核初始化完整模拟：DVD、分区映射、原生恢复注册、失败不得生成 audit.ready；实际 Win7/WinPE 工具仍待验证。
 
-- [ ] 完整清盘前置检查与分区 CMD 模拟（21 场景）：任何前置失败不调用清盘，带星号的磁盘行计数、总线过滤及失败不生成 ready。实际 WinPE 3.1 DiskPart 输出及分区仍待验证。
+- [x] 完整清盘前置检查与分区 CMD 模拟（21 场景）：任何前置失败不调用清盘，带星号的磁盘行计数、总线过滤及失败不生成 ready。实际 WinPE 3.1 DiskPart 输出及分区仍待验证。
 
 - [ ] 在实际 Windows 7 SP1 x64、已安装简中 AIK 及 SP1 补充包的主机，以管理员身份运行 `powershell.exe -Version 2 -NoProfile -ExecutionPolicy Bypass -File C:\Win7Deployment\tests\test_native_aik_win7.ps1`。仅对独立临时目录执行原版 ImageX 捕获/应用、生产 INI 排除和 SHA-256 校验，保留日志；不改磁盘分区、BCD、WinRE 或现有 WIM。必须看到 WIN7_NATIVE_AIK_FIXTURE_COMPLETE，不能以 CI 语法通过代替。
+
+CI 基线：be47f5e，[完整日志](https://github.com/SkyskiTown/Win7Pro-UEFI-GPT-OOBE-Recovery/actions/runs/49069911902)。已勾选的项目仅表示在 CI 隔离环境中通过；未勾选的项目必须使用真正的 Win7、AIK 或 WinPE 3.1 实测。不得因 CI 成功直接勾选原生验收项目。
