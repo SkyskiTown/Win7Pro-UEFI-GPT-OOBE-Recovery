@@ -54,21 +54,11 @@ $nativeRc=$LASTEXITCODE
 $nativeInfo | Out-File ($log+'\reagentc-before-seal.txt')
 if($nativeRc -ne 0){Fail 'REAgentC info failed; no Sysprep started.'}
 Assert-NativeRecoveryInfo $nativeInfo
-$oobe=$root+'\OOBE_Unattend.xml'
-Write-Host 'Sealing Windows to OOBE using Sysprep /quit. This does NOT generalize the device.'
-$p=Start-Process -FilePath 'C:\Windows\System32\Sysprep\Sysprep.exe' -ArgumentList @('/oobe','/quit',('/unattend:'+$oobe)) -Wait -PassThru
-if($p.ExitCode -ne 0){Fail ('Sysprep exited with code '+$p.ExitCode+'; see Sysprep\Panther.')}
-[System.IO.File]::WriteAllText(($log+'\sealed.flag'),'SYSPREP_OOBE_COMPLETED')
 # Private BCD RAM disk options. Never edit the shared {ramdiskoptions} used by WinRE.
 $id='{eb190ba4-56db-439c-99e8-25a904b932e6}'
 $ram='{b2646418-46d1-44f6-9792-151a6427f211}'
 $bd='C:\Windows\System32\bcdedit.exe'
-function BCD([string[]]$argsList){
-    $previous=$ErrorActionPreference
-    try{$ErrorActionPreference='Continue';$output=(& $bd @argsList 2>&1 | Out-String);$rc=$LASTEXITCODE}finally{$ErrorActionPreference=$previous}
-    Add-Content ($log+'\bcdedit.log') (($argsList -join ' ')+[Environment]::NewLine+$output)
-    if($rc -ne 0){Fail ('BCD failed: '+($argsList -join ' ')+' '+$output)}
-}
+# Check for stale capture entries before irreversible Sysprep.
 $previous=$ErrorActionPreference
 try{
     $ErrorActionPreference='Continue'
@@ -78,6 +68,17 @@ try{
     $ramRc=$LASTEXITCODE
 }finally{$ErrorActionPreference=$previous}
 if($idRc -eq 0 -or $ramRc -eq 0){Fail 'Existing capture BCD entry requires inspection.'}
+$oobe=$root+'\OOBE_Unattend.xml'
+Write-Host 'Sealing Windows to OOBE using Sysprep /quit. This does NOT generalize the device.'
+$p=Start-Process -FilePath 'C:\Windows\System32\Sysprep\Sysprep.exe' -ArgumentList @('/oobe','/quit',('/unattend:'+$oobe)) -Wait -PassThru
+if($p.ExitCode -ne 0){Fail ('Sysprep exited with code '+$p.ExitCode+'; see Sysprep\Panther.')}
+[System.IO.File]::WriteAllText(($log+'\sealed.flag'),'SYSPREP_OOBE_COMPLETED')
+function BCD([string[]]$argsList){
+    $previous=$ErrorActionPreference
+    try{$ErrorActionPreference='Continue';$output=(& $bd @argsList 2>&1 | Out-String);$rc=$LASTEXITCODE}finally{$ErrorActionPreference=$previous}
+    Add-Content ($log+'\bcdedit.log') (($argsList -join ' ')+[Environment]::NewLine+$output)
+    if($rc -ne 0){Fail ('BCD failed: '+($argsList -join ' ')+' '+$output)}
+}
 BCD @('/create',$ram,'/d','Factory Capture RAMDisk Options','/device')
 BCD @('/set',$ram,'ramdisksdidevice','partition=R:')
 BCD @('/set',$ram,'ramdisksdipath','\FactoryTools\boot.sdi')

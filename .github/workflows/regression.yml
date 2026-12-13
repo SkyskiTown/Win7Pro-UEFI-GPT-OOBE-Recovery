@@ -63,3 +63,8 @@ jobs:
           $legacyOutput | Out-Host
           if ($rc -ne 0 -or -not ($legacyOutput -contains 'WIN7_PS2_CHECKS_COMPLETE')) { throw "Legacy checks did not complete successfully (exit $rc)" }
           Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value 'PowerShell 2.0: actual engine syntax, cmdlet and selected helper checks passed; not a full Win7 test.'
+
+          $flow = & $exe -Version 2 -NoProfile -ExecutionPolicy Bypass -File .\tests\test_ps2_continuation.ps1 2>&1
+          $flowRc = $LASTEXITCODE
+          $flow | Out-Host
+          if ($flowRc -ne 0 -or -not ($flow -contains 'WIN7_PS2_CONTINUATION_COMPLETE')) { throw "Legacy continuation tests failed (exit $flowRc)" }
