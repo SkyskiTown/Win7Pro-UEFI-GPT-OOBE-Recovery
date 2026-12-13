@@ -13,7 +13,7 @@ function Get-Pack([string]$dir){
     $dir=[IO.Path]::GetFullPath($dir).TrimEnd('\')
     $manifest=Join-Path $dir 'DriverManifest.csv'
     if(!(Test-Path -LiteralPath $manifest -PathType Leaf)){throw 'Missing DriverManifest.csv; obtain and review every original package first.'}
-    $rows=@(Import-Csv -LiteralPath $manifest)
+    $rows=@(ConvertFrom-Csv -InputObject ([IO.File]::ReadAllText($manifest)))
     if($rows.Count -ne $ids.Count){throw 'Expected all eight driver categories in order.'}
     for($i=0;$i -lt $ids.Count;$i++){
         $r=$rows[$i]

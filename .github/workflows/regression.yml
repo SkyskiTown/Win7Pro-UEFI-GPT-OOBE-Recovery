@@ -58,7 +58,8 @@ jobs:
               Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value 'PowerShell 2.0: NOT VERIFIED (hosted runner unavailable). Run tests/test_ps2_compat.ps1 on a Windows 7 SP1 VM.'
               exit 0
           }
-          & $exe -Version 2 -NoProfile -ExecutionPolicy Bypass -File .\tests\test_ps2_compat.ps1
+          $legacyOutput = & $exe -Version 2 -NoProfile -ExecutionPolicy Bypass -File .\tests\test_ps2_compat.ps1 2>&1
           $rc = $LASTEXITCODE
-          if ($rc -ne 0) { exit $rc }
+          $legacyOutput | Out-Host
+          if ($rc -ne 0 -or -not ($legacyOutput -contains 'WIN7_PS2_CHECKS_COMPLETE')) { throw "Legacy checks did not complete successfully (exit $rc)" }
           Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value 'PowerShell 2.0: actual engine syntax, cmdlet and selected helper checks passed; not a full Win7 test.'

@@ -1,6 +1,7 @@
 # Read-only legacy-engine verification. Run with powershell.exe -Version 2.
 # No installation, disk changes, BCD, Sysprep or WIM mounting is performed.
 $ErrorActionPreference='Stop'
+try{
 if($PSVersionTable.PSVersion.Major -ne 2){
     Write-Host ('NOT VERIFIED: expected PowerShell 2.0; actual '+$PSVersionTable.PSVersion)
     exit 77
@@ -30,17 +31,19 @@ $requirements=@(
  'Get-Content:LiteralPath','Add-Content:LiteralPath,Encoding','Set-Content:LiteralPath,Encoding',
  'Get-Item:LiteralPath,Force','Get-ChildItem:LiteralPath,Force,Recurse','Test-Path:LiteralPath,PathType',
  'Remove-Item:LiteralPath,Recurse,Force','Set-Location:LiteralPath','Start-Process:FilePath,ArgumentList,Wait,PassThru,RedirectStandardOutput,WorkingDirectory',
- 'Import-Csv:LiteralPath','Export-Csv:NoTypeInformation,Encoding','Get-WmiObject:Filter',
+ 'ConvertFrom-Csv:InputObject','Export-Csv:NoTypeInformation,Encoding','Get-WmiObject:Filter',
  'Out-File:Encoding','Copy-Item:Force','New-Item:ItemType,Force'
 )
+$missing=@()
 foreach($entry in $requirements){
     $parts=$entry.Split(':')
     $cmd=Get-Command $parts[0] -CommandType Cmdlet
     foreach($parameter in $parts[1].Split(',')){
-        if(!$cmd.Parameters.ContainsKey($parameter)){throw ('PowerShell 2.0 missing parameter: '+$entry)}
+        if(!$cmd.Parameters.ContainsKey($parameter)){$missing+=($parts[0]+':'+$parameter);Write-Host ('FAIL: missing parameter '+$parts[0]+':'+$parameter)}
     }
     Write-Host ('PASS: cmdlet metadata '+$entry)
 }
+if($missing.Count -gt 0){throw ('Missing legacy cmdlet parameters: '+($missing -join ', '))}
 # Extract top-level functions by their exact closing brace (no modern AST API).
 function Load-Function([string]$text,[string]$name){
     $match=[regex]::Match($text,('(?ms)^function '+[regex]::Escape($name)+'\b[^\r\n]*\r?\n.*?^\}'))
@@ -78,6 +81,16 @@ try{
     . (Load-Function $all[2] 'Hash-File')
     if((Hash-File $a) -ne 'BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD'){throw 'Driver hash helper failed'}
     Write-Host 'PASS: legacy driver hash helper'
+    $csv=Join-Path $fixture 'driver[fixture].csv'
+    [IO.File]::WriteAllText($csv,('Id,Arguments'+[Environment]::NewLine+'test,"/s /v"'),[Text.Encoding]::UTF8)
+    $rows=@(ConvertFrom-Csv -InputObject ([IO.File]::ReadAllText($csv)))
+    if($rows.Count -ne 1 -or $rows[0].Id -ne 'test' -or $rows[0].Arguments -ne '/s /v'){throw 'Legacy CSV literal filename read failed'}
+    Write-Host 'PASS: legacy CSV literal filename and quoted field'
 }finally{Remove-Item -LiteralPath $fixture -Recurse -Force}
 Write-Host 'PASS: PowerShell 2.0 syntax, cmdlet metadata and selected production helpers. NOT a full Windows 7 installation test.'
+Write-Output 'WIN7_PS2_CHECKS_COMPLETE'
 exit 0
+}catch{
+    Write-Host ('FAIL: '+$_.Exception.Message)
+    exit 1
+}
