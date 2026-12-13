@@ -37,7 +37,7 @@ if(!$media){Stop-Stage 'Prepared Windows 7 DVD with Win7MergedDisc.tag and sourc
 $src=$media+'sources\install.wim'
 if((Get-Item $src).Length -lt 100MB){Stop-Stage 'DVD install.wim is unexpectedly small; aborting.'}
 $sys=Get-WmiObject Win32_OperatingSystem
-if($sys.OSArchitecture -notmatch '64'){Stop-Stage 'Requires 64-bit Windows.'}
+if($sys.Version -ne '6.1.7601' -or $sys.OSArchitecture -notmatch '64' -or $sys.ProductType -ne 1){Stop-Stage 'Requires Windows 7 SP1 x64 client.'}
 $disk=Get-WmiObject Win32_DiskDrive -Filter 'Index=0'
 if(!$disk){Stop-Stage 'Disk 0 not found.'}
 if($disk.InterfaceType -eq 'USB'){Stop-Stage 'Disk 0 appears to be a USB device.'}

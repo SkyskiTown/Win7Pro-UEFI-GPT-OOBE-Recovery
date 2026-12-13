@@ -36,3 +36,5 @@
 - [ ] 用真正的 PowerShell 2.0 执行只读检查：powershell.exe -Version 2 -NoProfile -ExecutionPolicy Bypass -File tests\test_ps2_compat.ps1。若 hosted runner 不具备 2.0，明确记为未执行；在 Win7 SP1 VM 补测。该检查不操作真实磁盘、BCD 或 Sysprep。
 
 - [ ] PowerShell 2.0 完整封装控制流（模拟系统命令、实际临时文件）：正常、前置检查、Sysprep、各 BCD 调用和重启错误。旧 BCD 项必须在 Sysprep 前拦截。
+
+- [ ] PowerShell 2.0 审核初始化完整模拟：DVD、分区映射、原生恢复注册、失败不得生成 audit.ready；实际 Win7/WinPE 工具仍待验证。
