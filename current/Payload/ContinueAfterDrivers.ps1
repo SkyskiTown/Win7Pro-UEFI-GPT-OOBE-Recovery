@@ -44,102 +44,16 @@ if(Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto
 $bootInfo=(& bcdedit.exe /enum '{current}' /v | Out-String)
 if($LASTEXITCODE -ne 0 -or $bootInfo -notmatch 'winload\.efi'){Fail 'Current Windows boot entry is not UEFI winload.efi.'}
 function Assert-NativeRecoveryInfo([string]$info){
-    if($info -notmatch '(?im)^[ \t]*(?:Windows RE enabled|已启用 Windows RE)[ \t]*[:：][ \t]*1[ \t]*\r?
-$nativeInfo=(& reagentc.exe /info | Out-String)
-$nativeRc=$LASTEXITCODE
-$nativeInfo | Out-File ($log+'\reagentc-before-seal.txt')
-if($nativeRc -ne 0){Fail 'REAgentC info failed; no Sysprep started.'}
-Assert-NativeRecoveryInfo $nativeInfo
-$oobe=$root+'\OOBE_Unattend.xml'
-Write-Host 'Sealing Windows to OOBE using Sysprep /quit. This does NOT generalize the device.'
-$p=Start-Process -FilePath 'C:\Windows\System32\Sysprep\Sysprep.exe' -ArgumentList @('/oobe','/quit',('/unattend:'+$oobe)) -Wait -PassThru
-if($p.ExitCode -ne 0){Fail ('Sysprep exited with code '+$p.ExitCode+'; see Sysprep\Panther.')}
-[System.IO.File]::WriteAllText(($log+'\sealed.flag'),'SYSPREP_OOBE_COMPLETED')
-# Private BCD RAM disk options. Never edit the shared {ramdiskoptions} used by WinRE.
-$id='{eb190ba4-56db-439c-99e8-25a904b932e6}'
-$ram='{b2646418-46d1-44f6-9792-151a6427f211}'
-$bd='C:\Windows\System32\bcdedit.exe'
-function BCD([string[]]$argsList){
-    $previous=$ErrorActionPreference
-    try{$ErrorActionPreference='Continue';$output=(& $bd @argsList 2>&1 | Out-String);$rc=$LASTEXITCODE}finally{$ErrorActionPreference=$previous}
-    Add-Content ($log+'\bcdedit.log') (($argsList -join ' ')+[Environment]::NewLine+$output)
-    if($rc -ne 0){Fail ('BCD failed: '+($argsList -join ' ')+' '+$output)}
-}
-$previous=$ErrorActionPreference
-try{
-    $ErrorActionPreference='Continue'
-    & $bd /enum $id > $null 2>&1
-    $idRc=$LASTEXITCODE
-    & $bd /enum $ram > $null 2>&1
-    $ramRc=$LASTEXITCODE
-}finally{$ErrorActionPreference=$previous}
-if($idRc -eq 0 -or $ramRc -eq 0){Fail 'Existing capture BCD entry requires inspection.'}
-BCD @('/create',$ram,'/d','Factory Capture RAMDisk Options','/device')
-BCD @('/set',$ram,'ramdisksdidevice','partition=R:')
-BCD @('/set',$ram,'ramdisksdipath','\FactoryTools\boot.sdi')
-BCD @('/create',$id,'/d','One-time Factory Capture','/application','osloader')
-BCD @('/set',$id,'device',('ramdisk=[R:]\FactoryTools\CapturePE.wim,'+$ram))
-BCD @('/set',$id,'osdevice',('ramdisk=[R:]\FactoryTools\CapturePE.wim,'+$ram))
-BCD @('/set',$id,'path','\Windows\System32\winload.efi')
-BCD @('/set',$id,'systemroot','\Windows')
-BCD @('/set',$id,'winpe','yes')
-BCD @('/set',$id,'detecthal','yes')
-BCD @('/bootsequence',$id)
-Write-Host 'One-time CapturePE boot configured. Rebooting now.'
-& shutdown.exe /r /t 0
-if($LASTEXITCODE -ne 0){Fail 'Explicit reboot failed; BCD bootsequence is set and must be inspected.'}
-){throw 'Windows 7 RE is not enabled.'}
-    if($info -notmatch '(?im)^[ \t]*(?:Setup enabled|已启用安装程序)[ \t]*[:：][ \t]*1[ \t]*\r?
-$nativeInfo=(& reagentc.exe /info | Out-String)
-$nativeRc=$LASTEXITCODE
-$nativeInfo | Out-File ($log+'\reagentc-before-seal.txt')
-if($nativeRc -ne 0 -or $nativeInfo -notmatch '\\device\\harddisk0\\partition4\\RecoveryImage(?:\\|\s|$)' -or $nativeInfo -notmatch '\\device\\harddisk0\\partition4\\Recovery(?:\\|\s|$)'){Fail 'Native recovery registration missing or changed; no Sysprep started.'}
-$oobe=$root+'\OOBE_Unattend.xml'
-Write-Host 'Sealing Windows to OOBE using Sysprep /quit. This does NOT generalize the device.'
-$p=Start-Process -FilePath 'C:\Windows\System32\Sysprep\Sysprep.exe' -ArgumentList @('/oobe','/quit',('/unattend:'+$oobe)) -Wait -PassThru
-if($p.ExitCode -ne 0){Fail ('Sysprep exited with code '+$p.ExitCode+'; see Sysprep\Panther.')}
-[System.IO.File]::WriteAllText(($log+'\sealed.flag'),'SYSPREP_OOBE_COMPLETED')
-# Private BCD RAM disk options. Never edit the shared {ramdiskoptions} used by WinRE.
-$id='{eb190ba4-56db-439c-99e8-25a904b932e6}'
-$ram='{b2646418-46d1-44f6-9792-151a6427f211}'
-$bd='C:\Windows\System32\bcdedit.exe'
-function BCD([string[]]$argsList){
-    $previous=$ErrorActionPreference
-    try{$ErrorActionPreference='Continue';$output=(& $bd @argsList 2>&1 | Out-String);$rc=$LASTEXITCODE}finally{$ErrorActionPreference=$previous}
-    Add-Content ($log+'\bcdedit.log') (($argsList -join ' ')+[Environment]::NewLine+$output)
-    if($rc -ne 0){Fail ('BCD failed: '+($argsList -join ' ')+' '+$output)}
-}
-$previous=$ErrorActionPreference
-try{
-    $ErrorActionPreference='Continue'
-    & $bd /enum $id > $null 2>&1
-    $idRc=$LASTEXITCODE
-    & $bd /enum $ram > $null 2>&1
-    $ramRc=$LASTEXITCODE
-}finally{$ErrorActionPreference=$previous}
-if($idRc -eq 0 -or $ramRc -eq 0){Fail 'Existing capture BCD entry requires inspection.'}
-BCD @('/create',$ram,'/d','Factory Capture RAMDisk Options','/device')
-BCD @('/set',$ram,'ramdisksdidevice','partition=R:')
-BCD @('/set',$ram,'ramdisksdipath','\FactoryTools\boot.sdi')
-BCD @('/create',$id,'/d','One-time Factory Capture','/application','osloader')
-BCD @('/set',$id,'device',('ramdisk=[R:]\FactoryTools\CapturePE.wim,'+$ram))
-BCD @('/set',$id,'osdevice',('ramdisk=[R:]\FactoryTools\CapturePE.wim,'+$ram))
-BCD @('/set',$id,'path','\Windows\System32\winload.efi')
-BCD @('/set',$id,'systemroot','\Windows')
-BCD @('/set',$id,'winpe','yes')
-BCD @('/set',$id,'detecthal','yes')
-BCD @('/bootsequence',$id)
-Write-Host 'One-time CapturePE boot configured. Rebooting now.'
-& shutdown.exe /r /t 0
-if($LASTEXITCODE -ne 0){Fail 'Explicit reboot failed; BCD bootsequence is set and must be inspected.'}
-){throw 'Windows 7 native reinstall is not enabled.'}
+    if($info -notmatch '(?im)^[ \t]*(?:Windows RE enabled|已启用 Windows RE)[ \t]*[:：][ \t]*1[ \t]*\r?$'){throw 'Windows 7 RE is not enabled.'}
+    if($info -notmatch '(?im)^[ \t]*(?:Setup enabled|已启用安装程序|已启用 Setup|已启用设置|已启用 Windows 安装程序)[ \t]*[:：][ \t]*1[ \t]*\r?$'){throw 'Windows 7 native reinstall is not enabled.'}
     if($info -notmatch '\\device\\harddisk0\\partition4\\RecoveryImage(?:\\|\s|$)' -or $info -notmatch '\\device\\harddisk0\\partition4\\Recovery(?:\\|\s|$)'){throw 'Native RE or OS image is not registered on partition 4.'}
 }
 # Recheck native recovery location after manual driver installation and reboots.
 $nativeInfo=(& reagentc.exe /info | Out-String)
 $nativeRc=$LASTEXITCODE
 $nativeInfo | Out-File ($log+'\reagentc-before-seal.txt')
-if($nativeRc -ne 0 -or $nativeInfo -notmatch '\\device\\harddisk0\\partition4\\RecoveryImage(?:\\|\s|$)' -or $nativeInfo -notmatch '\\device\\harddisk0\\partition4\\Recovery(?:\\|\s|$)'){Fail 'Native recovery registration missing or changed; no Sysprep started.'}
+if($nativeRc -ne 0){Fail 'REAgentC info failed; no Sysprep started.'}
+Assert-NativeRecoveryInfo $nativeInfo
 $oobe=$root+'\OOBE_Unattend.xml'
 Write-Host 'Sealing Windows to OOBE using Sysprep /quit. This does NOT generalize the device.'
 $p=Start-Process -FilePath 'C:\Windows\System32\Sysprep\Sysprep.exe' -ArgumentList @('/oobe','/quit',('/unattend:'+$oobe)) -Wait -PassThru
