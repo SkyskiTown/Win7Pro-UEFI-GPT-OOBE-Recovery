@@ -194,7 +194,7 @@ try{
     Require-File (Join-Path $sys32 'winload.efi')
     Require-File (Join-Path $sys32 'wpeinit.exe')
     Require-File (Join-Path $sys32 'cmd.exe')
-    foreach($tool in @('diskpart.exe','bcdedit.exe','findstr.exe','fc.exe','wpeutil.exe')){Require-File (Join-Path $sys32 $tool)}
+    foreach($tool in @('diskpart.exe','bcdedit.exe','findstr.exe','fc.exe','wpeutil.exe','wimgapi.dll')){Require-File (Join-Path $sys32 $tool)}
     Same-File (Join-Path $payload 'startnet.cmd') (Join-Path $sys32 'startnet.cmd')
     Same-File (Join-Path $payload 'FactoryCapture.cmd') (Join-Path $sys32 'FactoryCapture.cmd')
     Same-File $imagex (Join-Path $sys32 'imagex.exe')

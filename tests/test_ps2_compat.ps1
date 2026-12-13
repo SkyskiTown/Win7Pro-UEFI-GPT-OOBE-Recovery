@@ -26,6 +26,9 @@ if($i -lt 0){throw 'Missing embedded PowerShell'}
 $body=$lines[($i+1)..($lines.Length-1)] -join [Environment]::NewLine
 $null=[ScriptBlock]::Create($body)
 Write-Host 'PASS: PowerShell 2.0 parse embedded rebuild script'
+$nativeSource=[IO.File]::ReadAllText((Join-Path $root 'tests\test_native_aik_win7.ps1'))
+$null=[ScriptBlock]::Create($nativeSource)
+Write-Host 'PASS: PowerShell 2.0 parse native AIK fixture test'
 # Check actual cmdlet parameter metadata from this version.
 $requirements=@(
  'Get-Content:LiteralPath','Add-Content:LiteralPath,Encoding','Set-Content:LiteralPath,Encoding',

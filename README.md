@@ -307,3 +307,13 @@ reagentc /info
 安装前使用 Win7 Setup Panther 日志的 UEFI 检测记录，不依赖较新的 PEFirmwareType；DiskPart 只读预检确认单磁盘、Disk 0、已知内部总线类型，否则拒绝清盘。审核阶段和封装前使用 DiskPart 读取四个 GPT 分区及类型，不再依赖 WMI 返回 MSR。仅支持简中/英文 DiskPart 输出；日志或格式异常即停止。ImageX 配置排除 C:\FactoryAutomation；最终安装仍保留诊断日志，恢复镜像不包含部署目录。Windows 7 原生脱机 REAgentC 有历史资料示例，但具体 PE 运行及恢复仍未验证。仍需使用 Windows 7 SP1 + WinPE 3.1 + WSIM 完成实际测试。
 
 第二轮兼容性核查：使用 Win7 的数字启用标志（Windows RE enabled / Setup enabled，简中对应字段），在捕获前检查脱机配置，最终注册后再次检查路径，并删除原安装中的临时 PE/SDI 副本。参考 Win7 OEM 实验文档第22页：https://www.shiningintl.com/wp-content/uploads/2017/10/Creating-a-Windows-7-Hard-Disk-Recovery-Solution-shiningintl.pdf 。模拟报告不证明原生 REAgentC 能在本项目 WinPE 内成功执行。
+
+### Windows 7 原生 AIK 验收（制作光盘之前）
+
+在 Win7 SP1 x64 主机安装简中 AIK 和 SP1 补充包后，管理员 CMD 执行：
+
+```bat
+powershell.exe -Version 2 -NoProfile -ExecutionPolicy Bypass -File C:\Win7Deployment\tests\test_native_aik_win7.ps1
+```
+
+脚本使用实际原版 ImageX 和 DISM，仅捕获/应用新建临时目录，验证 WinPE 3.1 元数据、WIM 文件校验及生产排除规则。日志保留在脚本显示的 Win7NativeAIK 临时目录。要求看到 `WIN7_NATIVE_AIK_FIXTURE_COMPLETE`。GitHub Windows Server 2022 的模拟/PS2 测试不代表本项已通过。之后仍须 03 构建、Win7 WSIM 校验、隔离 UEFI 虚拟机实际安装和原生恢复测试。
