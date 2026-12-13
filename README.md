@@ -113,13 +113,13 @@ dism /Get-WimInfo /WimFile:"C:\Program Files\Windows AIK\Tools\PETools\amd64\win
 
 ### 4.2 生成待合并文件
 
-本次使用通用手动驱动模式。将 main 分支完整压缩包解压至 `C:\Win7Deployment`，使 `current` 与 `tests` 直接位于该目录下。
+将 main 分支完整压缩包解压到任意目录，保留原有目录结构，无需重命名或移动到固定路径。
 
-在 Win7 SP1 x64 制作电脑上，先运行下文的原生 AIK 验收脚本，再运行 03 一键重建脚本。**只需运行 03，无需单独运行 00/01。** 03 会自动调用 00 和 01；验证失败则不制作 ISO。
+在 Win7 SP1 x64 制作电脑上，**只需双击 `current\Build\03_Rebuild_And_Verify_Win7_Deployment.cmd`**。03 自动进行原生 AIK 检查、清理旧生成文件、调用 00/01 并验证；无需单独执行任何测试脚本。
 
 ### 一键清理、重新生成及验证（2026-12-07 实测）
 
-将仓库解压到 `C:\Win7Deployment`，确认 `current` 直接位于该目录下。安装 AIK 完整版并应用 SP1 补充包后，双击 `current\Build\03_Rebuild_And_Verify_Win7_Deployment.cmd` 并允许管理员权限。该脚本自动调用 00 和 01，不必再分别运行。
+解压完整仓库到任意位置。安装 AIK 完整版并应用 SP1 补充包后，双击 `current\Build\03_Rebuild_And_Verify_Win7_Deployment.cmd` 并允许管理员权限。脚本根据自身位置寻找项目文件，自动运行原生 AIK 检查及 00、01。
 
 **注意：** 脚本会删除 `C:\Win7UltraISO_Additions`、`C:\Win7FactoryPEBuild`、`C:\Win7CapturePE_Backups` 三个生成目录；不要将个人文件存入这些目录。源 AIK、项目源码和原版 ISO 不属于清理范围。若存在已挂载 WIM，脚本会在清理前停止。
 
@@ -283,15 +283,9 @@ reagentc /info
 
 第二轮兼容性核查：使用 Win7 的数字启用标志（Windows RE enabled / Setup enabled，简中对应字段），在捕获前检查脱机配置，最终注册后再次检查路径，并删除原安装中的临时 PE/SDI 副本。参考 Win7 OEM 实验文档第22页：https://www.shiningintl.com/wp-content/uploads/2017/10/Creating-a-Windows-7-Hard-Disk-Recovery-Solution-shiningintl.pdf 。模拟报告不证明原生 REAgentC 能在本项目 WinPE 内成功执行。
 
-### Windows 7 原生 AIK 验收（制作光盘之前）
+### 原生 AIK 检查（已集成到 03）
 
-在 Win7 SP1 x64 主机安装简中 AIK 和 SP1 补充包后，管理员 CMD 执行：
-
-```bat
-powershell.exe -Version 2 -NoProfile -ExecutionPolicy Bypass -File C:\Win7Deployment\tests\test_native_aik_win7.ps1
-```
-
-脚本使用实际原版 ImageX 和 DISM，仅捕获/应用新建临时目录，验证 WinPE 3.1 元数据、WIM 文件校验及生产排除规则。日志保留在脚本显示的 Win7NativeAIK 临时目录。要求看到 `WIN7_NATIVE_AIK_FIXTURE_COMPLETE`。GitHub Windows Server 2022 的模拟/PS2 测试不代表本项已通过。之后仍须 03 构建、Win7 WSIM 校验、隔离 UEFI 虚拟机实际安装和原生恢复测试。
+03 在清理旧生成目录前自动使用真实 PowerShell 2.0 调用 `tests/test_native_aik_win7.ps1`，验证 Win7 原版 ImageX 捕获/应用、生产排除规则及 SHA-256。失败时停止，不删除旧生成目录。详细结果写入 `C:\Win7Rebuild_Logs` 下本次日志目录的 `native-aik.txt`。无需手动执行该测试。GitHub CI 不代替 Win7 原生运行。
 
 ### 当前回归基线与后续验收
 

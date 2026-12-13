@@ -14,9 +14,7 @@ Preparation:
    Adjust the target if AIK is installed elsewhere. After a successful copy, check the base image:
    dism /Get-WimInfo /WimFile:"C:\Program Files\Windows AIK\Tools\PETools\amd64\winpe.wim" /Index:1
    Require version 6.1.7601 (WinPE 3.1); stop if 6.1.7600 or an error appears. The supplement updates the prep PC only; the merged DVD AIK directory still contains the full original AIK disc files. WinPE 3.1 is a project requirement, not a universal Microsoft requirement.
-2. Extract the complete main branch repository to C:\Win7Deployment with current and tests directly under it. In elevated CMD run:
-   powershell.exe -Version 2 -NoProfile -ExecutionPolicy Bypass -File C:\Win7Deployment\tests\test_native_aik_win7.ps1
-   Require WIN7_NATIVE_AIK_FIXTURE_COMPLETE. Then run current\Build\03_Rebuild_And_Verify_Win7_Deployment.cmd, which invokes 00 and 01 automatically. Install all drivers manually in Audit Mode; no automated driver installer is included. Require PASS: CLEAN REBUILD AND FILE VERIFICATION COMPLETE. Validate both Autounattend.xml and OOBE_Unattend.xml in original Windows SIM against the actual Professional SP1 x64 image catalog before proceeding.
+2. Extract the complete repository anywhere without changing its structure. Double-click current\Build\03_Rebuild_And_Verify_Win7_Deployment.cmd and allow elevation. It automatically checks native AIK before cleanup, invokes 00 and 01, and verifies generated files. Install all drivers manually in Audit Mode. Require PASS: CLEAN REBUILD AND FILE VERIFICATION COMPLETE. Validate both answer files in original Windows SIM before merging.
 3. Open the ORIGINAL UEFI-bootable Windows 7 Professional SP1 x64 ISO in UltraISO.
 4. MERGE the contents of C:\Win7UltraISO_Additions into the original ISO. Keep its original EFI boot catalog, sources\install.wim, setup.exe and support files.
 5. Verify root Win7MergedDisc.tag, Autounattend.xml, AIK real directory, and sources\$OEM$.

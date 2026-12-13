@@ -61,7 +61,7 @@ try{
     # Reuse the exact INI emitted by production FactoryCapture.cmd, not a separate approximation.
     $cap=Join-Path $repo 'current\Payload\FactoryCapture.cmd'
     Require-File $cap
-    $lines=[IO.File]::ReadAllLines($cap)
+    $lines=@([IO.File]::ReadAllLines($cap) | ForEach-Object {$_.Trim()})
     $first=[Array]::IndexOf($lines,'echo [ExclusionList]')
     $last=[Array]::IndexOf($lines,') > X:\FactoryCapture.ini')
     if($first -lt 0 -or $last -le $first){throw 'Production ImageX INI not found.'}

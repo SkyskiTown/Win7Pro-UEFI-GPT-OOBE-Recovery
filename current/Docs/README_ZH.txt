@@ -19,10 +19,8 @@ Windows 7 提供 WinRE（Winre.wim）。Windows AIK 完整版提供 ImageX 等�
    若 AIK 安装在其他位置，请替换目标路径。复制成功后检查基础映像：
    dism /Get-WimInfo /WimFile:"C:\Program Files\Windows AIK\Tools\PETools\amd64\winpe.wim" /Index:1
    必须显示 6.1.7601 (WinPE 3.1)，否则停止检查。补充包仅更新制作电脑，不需要另行复制到合并光盘；光盘 AIK 目录仍为完整原版 AIK 文件。
-2. 将完整仓库 main 分支解压至 C:\Win7Deployment, 保留 current 与 tests 目录。管理员 CMD 先执行:
-   powershell.exe -Version 2 -NoProfile -ExecutionPolicy Bypass -File C:\Win7Deployment\tests\test_native_aik_win7.ps1
-   必须看到 WIN7_NATIVE_AIK_FIXTURE_COMPLETE。该脚本只对临时目录执行原生 ImageX 测试, 不操作真实磁盘分区。
-3. 以管理员身份运行 current\Build\03_Rebuild_And_Verify_Win7_Deployment.cmd, 自动调用 00 和 01。全部驱动在审核模式由用户手动安装, 不提供自动驱动安装功能。看到 PASS: CLEAN REBUILD AND FILE VERIFICATION COMPLETE. 后, 用原版 Windows SIM 和实际专业版 SP1 x64 安装映像的目录文件验证 Autounattend.xml 与 OOBE_Unattend.xml。存在错误时停止。
+2. 将完整仓库解压到任意目录, 保留目录结构, 不要求固定路径。
+3. 双击 current\Build\03_Rebuild_And_Verify_Win7_Deployment.cmd 并允许管理员权限。自动检查原版 AIK, 清理旧生成目录, 调用 00 和 01 并验证。全部驱动在审核模式手动安装。看到 PASS: CLEAN REBUILD AND FILE VERIFICATION COMPLETE. 后, 用原版 Windows SIM 验证两个应答文件; 存在错误时停止。
 4. 用 UltraISO 打开原版 UEFI 可启动的 Windows 7 Professional SP1 x64 ISO。
 5. 将 C:\Win7UltraISO_Additions 内的所有目录和文件合并到打开的 ISO 根目录（sources 子目录必须合并，不能替换）。
 6. 核对根目录有 Win7MergedDisc.tag、Autounattend.xml、PrepareFactoryDisk.cmd、AIK；核对原版 sources\install.wim 未被覆盖。

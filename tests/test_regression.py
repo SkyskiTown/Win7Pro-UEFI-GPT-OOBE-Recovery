@@ -175,7 +175,8 @@ class AuditPhase(unittest.TestCase):
     def test_targeted_error_path(self):
         # OnRequest uses 1/2 for reboot requests; failures must not return those codes.
         self.assertIn('if not "%RC%"=="0" exit /b 3', self.start)
-        self.assertIn('exit /b %errorlevel%', self.start)
+        self.assertIn('set "RC=%errorlevel%"', self.start)
+        self.assertRegex(self.start, r'(?m)^exit /b 0$')
         self.assertNotIn('exit /b %RC%', self.start)
         self.assertIn("audit-console.txt", self.start)
         self.assertNotIn("format C:", self.start.lower())
@@ -308,6 +309,20 @@ class Documentation(unittest.TestCase):
         archives = list((ROOT / "archive" / "deployment-packages").glob("*.zip"))
         self.assertGreaterEqual(len(archives), 9)
         self.assertTrue((ROOT / "SHA256SUMS.txt").is_file())
+
+
+class SingleBuildEntry(unittest.TestCase):
+    def test_resolves_repository_and_runs_native_check_before_cleanup(self):
+        build = source(B / "03_Rebuild_And_Verify_Win7_Deployment.cmd")
+        self.assertIn("Split-Path -Parent (Split-Path -Parent $env:REBUILD_SELF)", build)
+        self.assertNotIn(r"C:\Win7Deployment\current", build)
+        self.assertIn(r"tests\test_native_aik_win7.ps1", build)
+        self.assertIn("'-Version','2'", build)
+        self.assertLess(build.index("WIN7_NATIVE_AIK_FIXTURE_COMPLETE"), build.index("Remove-Item -LiteralPath $target"))
+        self.assertLess(build.index("WIN7_NATIVE_AIK_FIXTURE_COMPLETE"), build.index("Invoke-Native $prep"))
+        native = source(ROOT / "tests" / "test_native_aik_win7.ps1")
+        self.assertIn("$_.Trim()", native)
+        self.assertIn("WIN7_NATIVE_AIK_FIXTURE_COMPLETE", native)
 
 
 class ManualDriversOnly(unittest.TestCase):

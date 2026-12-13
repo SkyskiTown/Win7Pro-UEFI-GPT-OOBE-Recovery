@@ -23,7 +23,8 @@ $ErrorActionPreference='Stop'
 $stage='C:\Win7UltraISO_Additions'
 $work='C:\Win7FactoryPEBuild'
 $oldBackups='C:\Win7CapturePE_Backups'
-$repo='C:\Win7Deployment\current'
+$repo=Split-Path -Parent (Split-Path -Parent $env:REBUILD_SELF)
+$project=Split-Path -Parent $repo
 $source='C:\Win7AIKSource'
 $logRoot='C:\Win7Rebuild_Logs'
 $logDir=$null
@@ -97,7 +98,8 @@ try{
     $verify=Join-Path $repo 'Build\01_Verify_Staging_For_UltraISO.cmd'
     $payload=Join-Path $repo 'Payload'
     $docs=Join-Path $repo 'Docs\README_ZH.txt'
-    Require-File $prep;Require-File $verify;Require-File $docs;Require-File $dism
+    $nativeCheck=Join-Path $project 'tests\test_native_aik_win7.ps1'
+    Require-File $prep;Require-File $verify;Require-File $docs;Require-File $dism;Require-File $nativeCheck
     foreach($name in @('Autounattend.xml','PrepareFactoryDisk.cmd','AuditStart.cmd','AuditInitialize.ps1','Continue_After_Drivers.cmd','ContinueAfterDrivers.ps1','OOBE_Unattend.xml','FactoryCapture.cmd','startnet.cmd')){Require-File (Join-Path $payload $name)}
     Assert-NoLinks $source
     $entry=$false
@@ -116,6 +118,10 @@ try{
     $mounts=Invoke-Native $dism @('/English','/Get-MountedWimInfo') 'mounted-before'
     # Fail closed on any registered mount. Do not clean up unrelated images.
     if($mounts -notmatch '(?im)^\s*No mounted images found\.?\s*$'){throw 'A mounted image may exist. No generated directories have been deleted. See mounted-before.txt.'}
+    Write-Host '[1/7] Running native AIK round-trip verification before deleting generated files...'
+    $nativePS=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $nativeResult=Invoke-Native $nativePS @('-Version','2','-NoProfile','-ExecutionPolicy','Bypass','-File',$nativeCheck) 'native-aik'
+    if($nativeResult -notmatch '(?m)^WIN7_NATIVE_AIK_FIXTURE_COMPLETE\s*$'){throw 'Native AIK verification did not complete. No generated directories have been deleted.'}
     $targets=@($stage,$work,$oldBackups)
     foreach($target in $targets){
         if($env:REBUILD_SELF.StartsWith($target+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Move this script outside the generated directories before running it.'}
