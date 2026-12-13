@@ -170,13 +170,27 @@ echo Factory image captured and Recovery hidden. Rebooting to OOBE.
 wpeutil reboot
 exit /b 0
 :CHECKNATIVE
-REM Match whole directory components, not e.g. partition40 or RecoveryImageBackup.
-REM Win7 labels vary by language; require both distinct device paths.
-findstr /i /r /c:"\\device\\harddisk0\\partition4\\RecoveryImage$" /c:"\\device\\harddisk0\\partition4\\RecoveryImage\\.*" /c:"\\device\\harddisk0\\partition4\\RecoveryImage " "%~1" >nul
-if errorlevel 1 exit /b 1
-findstr /i /r /c:"\\device\\harddisk0\\partition4\\Recovery\\.*" "%~1" >nul
-if errorlevel 1 exit /b 1
-exit /b 0
+REM Match directory components using CMD literal substitution, not FINDSTR regex escapes.
+setlocal EnableDelayedExpansion
+set "NATIVE_RE="
+set "NATIVE_OS="
+if not exist "%~1" (endlocal & exit /b 1)
+for /f "usebackq tokens=*" %%L in ("%~1") do (
+ set "LINE=%%L"
+ if /i not "!LINE:\device\harddisk0\partition4\Recovery\=!"=="!LINE!" set "NATIVE_RE=1"
+ if /i not "!LINE:\device\harddisk0\partition4\RecoveryImage=!"=="!LINE!" (
+  set "TAIL=!LINE:*\device\harddisk0\partition4\RecoveryImage=!"
+  if "!TAIL!"=="" set "NATIVE_OS=1"
+  if "!TAIL:~0,1!"=="\" set "NATIVE_OS=1"
+  if "!TAIL:~0,1!"==" " (
+   for /f "tokens=*" %%T in ("!TAIL!") do set "TAIL=%%T"
+   if "!TAIL: =!"=="" set "NATIVE_OS=1"
+  )
+ )
+)
+if not defined NATIVE_RE (endlocal & exit /b 1)
+if not defined NATIVE_OS (endlocal & exit /b 1)
+endlocal & exit /b 0
 :FAIL
 echo.
 echo ============================================================

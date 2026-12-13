@@ -122,5 +122,10 @@ try{
     Check 'CMD wrong partition refused' {Test-NativeCmd ($good.Replace('partition4','partition40')) 1}
     Check 'CMD similarly named image path refused' {Test-NativeCmd ($good.Replace('RecoveryImage','RecoveryImageBackup')) 1}
     Check 'CMD missing WinRE path refused' {Test-NativeCmd ("Setup Files: "+$nativePath+'RecoveryImage') 1}
+    Check 'CMD image directory with trailing slash accepted' {Test-NativeCmd ($good+'\') 0}
+    Check 'CMD image directory with trailing spaces accepted' {Test-NativeCmd ($good+'   ') 0}
+    Check 'CMD wrong WinRE directory refused' {Test-NativeCmd ($good.Replace('Recovery\WindowsRE','RecoveryBackup\WindowsRE')) 1}
+    Check 'CMD image suffix separated by space refused' {Test-NativeCmd ($good+' Backup') 1}
+    Check 'CMD case-insensitive paths accepted' {Test-NativeCmd ($good.ToUpperInvariant()) 0}
     Write-Host ("PASS: "+$count+" compatibility gate checks using fixtures (not actual Win7)")
 }finally{Remove-Item -LiteralPath $fixture -Recurse -Force}
