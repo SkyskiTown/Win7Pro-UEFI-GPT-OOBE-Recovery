@@ -182,10 +182,9 @@ for /f "usebackq tokens=*" %%L in ("%~1") do (
   set "TAIL=!LINE:*\device\harddisk0\partition4\RecoveryImage=!"
   if "!TAIL!"=="" set "NATIVE_OS=1"
   if "!TAIL:~0,1!"=="\" set "NATIVE_OS=1"
-  if "!TAIL:~0,1!"==" " (
-   for /f "tokens=*" %%T in ("!TAIL!") do set "TAIL=%%T"
-   if "!TAIL: =!"=="" set "NATIVE_OS=1"
-  )
+  REM FOR /F does not yield a token for an all-space string.
+  REM Compare the suffix after removing spaces without another FOR loop.
+  if "!TAIL: =!"=="" set "NATIVE_OS=1"
  )
 )
 if not defined NATIVE_RE (endlocal & exit /b 1)

@@ -115,7 +115,7 @@ try{
         $p=Join-Path $fixture 'native.txt'
         [IO.File]::WriteAllText($p,$info,[Text.Encoding]::ASCII)
         & $env:ComSpec /d /c $validator $p
-        if($LASTEXITCODE -ne $expected){throw ('Unexpected native path result: '+$LASTEXITCODE)}
+        if($LASTEXITCODE -ne $expected){throw ('Unexpected native path result: '+$LASTEXITCODE+'; expected '+$expected+'; report: '+($info -replace '[\r\n]+',' | '))}
     }
     Check 'CMD native paths accepted' {Test-NativeCmd $good 0}
     Check 'CMD wrong disk refused' {Test-NativeCmd ($good.Replace('harddisk0','harddisk1')) 1}
