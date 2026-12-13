@@ -40,3 +40,7 @@ jobs:
       - name: Exercise Win7 firmware and partition safety gates on fixtures
         shell: powershell
         run: '& .\tests\test_win7_compat_runtime.ps1'
+
+      - name: Execute capture batch on disposable files with native-tool doubles
+        shell: pwsh
+        run: python tests/test_capture_runtime.py

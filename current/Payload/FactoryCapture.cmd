@@ -168,6 +168,7 @@ copy /y X:\VerifyFactory.log W:\FactoryAutomation\Logs\FinalCapture\VerifyFactor
 if errorlevel 1 goto FAIL
 echo Factory image captured and Recovery hidden. Rebooting to OOBE.
 wpeutil reboot
+if errorlevel 1 goto FAIL
 exit /b 0
 :CHECKNATIVE
 REM Match directory components using CMD literal substitution, not FINDSTR regex escapes.

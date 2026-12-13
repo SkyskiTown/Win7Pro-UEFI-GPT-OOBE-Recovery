@@ -30,3 +30,5 @@
 - [ ] Win7 reagentc /info 的 Windows RE enabled 与 Setup enabled 为 1；封装前验证
 - [ ] PE 在 ImageX 捕获前读取脱机配置；最终注册后再次验证路径
 - [ ] 原安装 Windows 分区的 CapturePE.wim/boot.sdi 临时副本已清除
+
+- [ ] 完整捕获 CMD 的临时文件模拟测试：成功流程、各阶段失败不错误重启；实际 Win7 命令及捕获仍待旧版环境验收。
