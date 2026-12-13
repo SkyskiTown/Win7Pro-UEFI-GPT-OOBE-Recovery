@@ -37,14 +37,20 @@ if not exist R:\Logs mkdir R:\Logs
 if not exist R:\Logs goto FAIL
 if exist W:\Windows\Panther\Unattend.xml echo Capturing previously prepared Windows OOBE state. > R:\Logs\capture.log
 if not exist R:\Logs\capture.log echo Starting offline capture. > R:\Logs\capture.log
+REM Validate the offline registration BEFORE capture; do not capture a system missing its native paths.
+W:\Windows\System32\reagentc.exe /info /target W:\Windows > R:\Logs\reagentc-before-capture.txt 2>&1
+if errorlevel 1 goto FAIL
+call :CHECKNATIVE R:\Logs\reagentc-before-capture.txt
+if errorlevel 1 goto FAIL
 REM Exclude the deployed temporary payload without overriding normal WIM exclusions.
 REM Use a root-relative exclusion so the restored system has no FactoryAutomation folder.
 (
 echo [ExclusionList]
 echo \FactoryAutomation
+echo \$ntfs.log
 echo \pagefile.sys
 echo \hiberfil.sys
-echo \System Volume Information
+echo "\System Volume Information"
 echo \$Recycle.Bin
 echo \RECYCLER
 echo \Windows\CSC
@@ -52,6 +58,7 @@ echo [CompressionExclusionList]
 echo *.mp3
 echo *.zip
 echo *.cab
+echo \Windows\inf\*.pnf
 echo *.wim
 ) > X:\FactoryCapture.ini
 REM ImageX captures the Windows partition offline; later REAgentC updates its recovery registration.
@@ -73,9 +80,7 @@ W:\Windows\System32\reagentc.exe /setosimage /path R:\RecoveryImage /target W:\W
 if errorlevel 1 goto FAIL
 W:\Windows\System32\reagentc.exe /info /target W:\Windows > R:\Logs\reagentc-final-info.txt 2>&1
 if errorlevel 1 goto FAIL
-findstr /i /l /c:"\device\harddisk0\partition4\RecoveryImage" R:\Logs\reagentc-final-info.txt >nul
-if errorlevel 1 goto FAIL
-findstr /i /l /c:"\device\harddisk0\partition4\Recovery" R:\Logs\reagentc-final-info.txt | findstr /i /v /l /c:"\device\harddisk0\partition4\RecoveryImage" >nul
+call :CHECKNATIVE R:\Logs\reagentc-final-info.txt
 if errorlevel 1 goto FAIL
 REM Success image is in place. A stock WIM is redundant (original DVD holds it).
 del /f /q R:\RecoveryImage\install.stock.wim >> R:\Logs\capture.log 2>&1
@@ -108,6 +113,11 @@ if exist R:\FactoryTools\CapturePE.wim goto FAIL
 if exist R:\FactoryTools\boot.sdi goto FAIL
 rd R:\FactoryTools >> R:\Logs\capture.log 2>&1
 if exist R:\FactoryTools\ goto FAIL
+REM The copied deployment payload is excluded from the WIM. Remove bulky temporary duplicates
+REM from the original Windows installation as well; keep its scripts/logs for diagnostics.
+del /f /q W:\FactoryAutomation\CapturePE.wim W:\FactoryAutomation\boot.sdi >> R:\Logs\capture.log 2>&1
+if exist W:\FactoryAutomation\CapturePE.wim goto FAIL
+if exist W:\FactoryAutomation\boot.sdi goto FAIL
 REM Preserve diagnostics on Windows, not on the final hidden Recovery partition.
 if not exist W:\FactoryAutomation\Logs\FinalCapture mkdir W:\FactoryAutomation\Logs\FinalCapture
 if not exist W:\FactoryAutomation\Logs\FinalCapture\ goto FAIL
@@ -116,7 +126,7 @@ REM Save status BEFORE GPT hidden attributes make R: inaccessible.
 copy /y R:\Logs\* W:\FactoryAutomation\Logs\FinalCapture\ > X:\CopyFactoryLogs.txt 2>&1
 if errorlevel 1 goto FAIL
 REM Delete only our known log files after copies exist and compare byte-for-byte.
-for %%F in (capture.log reagentc-final-register.txt reagentc-final-info.txt capture-bcd-cleanup.txt bcd-after-cleanup.txt factory-capture-success.txt) do (
+for %%F in (capture.log reagentc-before-capture.txt reagentc-final-register.txt reagentc-final-info.txt capture-bcd-cleanup.txt bcd-after-cleanup.txt factory-capture-success.txt) do (
  if not exist W:\FactoryAutomation\Logs\FinalCapture\%%F goto FAIL
  fc /b R:\Logs\%%F W:\FactoryAutomation\Logs\FinalCapture\%%F >nul
  if errorlevel 1 goto FAIL
@@ -158,6 +168,14 @@ copy /y X:\VerifyFactory.log W:\FactoryAutomation\Logs\FinalCapture\VerifyFactor
 if errorlevel 1 goto FAIL
 echo Factory image captured and Recovery hidden. Rebooting to OOBE.
 wpeutil reboot
+exit /b 0
+:CHECKNATIVE
+REM Match whole directory components, not e.g. partition40 or RecoveryImageBackup.
+REM Win7 labels vary by language; require both distinct device paths.
+findstr /i /r /c:"\\device\\harddisk0\\partition4\\RecoveryImage$" /c:"\\device\\harddisk0\\partition4\\RecoveryImage\\.*" /c:"\\device\\harddisk0\\partition4\\RecoveryImage " "%~1" >nul
+if errorlevel 1 exit /b 1
+findstr /i /r /c:"\\device\\harddisk0\\partition4\\Recovery\\.*" "%~1" >nul
+if errorlevel 1 exit /b 1
 exit /b 0
 :FAIL
 echo.

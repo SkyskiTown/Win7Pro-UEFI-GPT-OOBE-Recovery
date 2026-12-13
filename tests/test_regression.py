@@ -169,6 +169,8 @@ class AuditPhase(unittest.TestCase):
         self.assertIn("reagentc.exe /setosimage", self.audit)
         self.assertIn("reagentc.exe /enable", self.audit)
         self.assertIn("Native RE or OS image is not registered on partition 4", self.audit)
+        self.assertIn("Assert-NativeRecoveryInfo $nativeInfo", self.audit)
+        self.assertIn("Windows 7 native reinstall is not enabled", self.audit)
 
     def test_targeted_error_path(self):
         # OnRequest uses 1/2 for reboot requests; failures must not return those codes.
@@ -244,6 +246,8 @@ class CapturePhase(unittest.TestCase):
     def test_native_final_registration(self):
         self.assertIn('/flags "Professional"', self.cap)
         self.assertIn("/verify /check", self.cap)
+        self.assertLess(self.cap.index("reagentc-before-capture.txt"), self.cap.index("imagex.exe /capture"))
+        self.assertIn("call :CHECKNATIVE", self.cap)
         self.assertIn(r"echo \FactoryAutomation", self.cap)
         self.assertIn(r"/config X:\FactoryCapture.ini", self.cap)
         register = r"reagentc.exe /setosimage /path R:\RecoveryImage /target W:\Windows"

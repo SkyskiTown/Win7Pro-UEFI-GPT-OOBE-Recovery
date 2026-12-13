@@ -125,6 +125,25 @@ if($LASTEXITCODE -ne 0){Stop-Stage 'reagentc /setreimage failed.'}
 if($LASTEXITCODE -ne 0){Stop-Stage 'reagentc /setosimage failed; verify Windows 7 reagentc syntax.'}
 & reagentc.exe /enable
 if($LASTEXITCODE -ne 0){Stop-Stage 'reagentc /enable failed.'}
+function Assert-NativeRecoveryInfo([string]$info){
+    if($info -notmatch '(?im)^[ \t]*(?:Windows RE enabled|已启用 Windows RE)[ \t]*[:：][ \t]*1[ \t]*\r?
+$nativeRc=$LASTEXITCODE
+$nativeInfo | Out-File (Join-Path $log 'reagentc.txt')
+if($nativeRc -ne 0){Stop-Stage 'reagentc /info failed.'}
+Assert-NativeRecoveryInfo $nativeInfo
+[System.IO.File]::WriteAllText((Join-Path $log 'audit.ready'),'READY')
+Write-Host 'READY. Install all drivers, reboot in Audit Mode as required, then run desktop continuation batch.'
+){throw 'Windows 7 RE is not enabled.'}
+    if($info -notmatch '(?im)^[ \t]*(?:Setup enabled|已启用安装程序)[ \t]*[:：][ \t]*1[ \t]*\r?
+$nativeRc=$LASTEXITCODE
+$nativeInfo | Out-File (Join-Path $log 'reagentc.txt')
+if($nativeRc -ne 0){Stop-Stage 'reagentc /info failed.'}
+if($nativeInfo -notmatch '\\device\\harddisk0\\partition4\\RecoveryImage(?:\\|\s|$)' -or $nativeInfo -notmatch '\\device\\harddisk0\\partition4\\Recovery(?:\\|\s|$)'){Stop-Stage 'Native RE or OS image is not registered on partition 4; inspect reagentc.txt.'}
+[System.IO.File]::WriteAllText((Join-Path $log 'audit.ready'),'READY')
+Write-Host 'READY. Install all drivers, reboot in Audit Mode as required, then run desktop continuation batch.'
+){throw 'Windows 7 native reinstall is not enabled.'}
+    if($info -notmatch '\\device\\harddisk0\\partition4\\RecoveryImage(?:\\|\s|$)' -or $info -notmatch '\\device\\harddisk0\\partition4\\Recovery(?:\\|\s|$)'){throw 'Native RE or OS image is not registered on partition 4.'}
+}
 $nativeInfo=(& reagentc.exe /info | Out-String)
 $nativeRc=$LASTEXITCODE
 $nativeInfo | Out-File (Join-Path $log 'reagentc.txt')

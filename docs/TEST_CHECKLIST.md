@@ -26,3 +26,7 @@
 - [ ] 简中/英文 DiskPart 四分区与 MSR 类型验证
 - [ ] WIM 内无 FactoryAutomation；原安装系统诊断日志仍可读取
 - [ ] 原生 PS 2.0 / .NET 3.5.1 执行及 WSIM 验证
+
+- [ ] Win7 reagentc /info 的 Windows RE enabled 与 Setup enabled 为 1；封装前验证
+- [ ] PE 在 ImageX 捕获前读取脱机配置；最终注册后再次验证路径
+- [ ] 原安装 Windows 分区的 CapturePE.wim/boot.sdi 临时副本已清除

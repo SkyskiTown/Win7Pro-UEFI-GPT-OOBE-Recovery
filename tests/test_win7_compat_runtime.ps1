@@ -84,5 +84,43 @@ try{
         $script:badType=0;$script:osLetter='D'
         Check "$file incorrect Windows mapping refused" {Must-Throw {Assert-FactoryLayout}}
     }
+    # Validate actual Windows 7 numeric fields, not Win8+ Enabled strings.
+    $nativePath='\\?\GLOBALROOT\device\harddisk0\partition4\'
+    $good=("Windows RE enabled: 1","Setup enabled: 1",("WinRE.WIM directory: "+$nativePath+'Recovery\WindowsRE'),("Setup Files: "+$nativePath+'RecoveryImage')) -join [Environment]::NewLine
+    $zh=$good.Replace('Windows RE enabled','已启用 Windows RE').Replace('Setup enabled','已启用安装程序')
+    foreach($file in $files){
+        $tok=$null;$err=$null
+        $ast=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $root ('current\Payload\'+$file)),[ref]$tok,[ref]$err)
+        if($err.Count){throw ($err | Out-String)}
+        $fn=@($ast.EndBlock.Statements | Where-Object {$_ -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -eq 'Assert-NativeRecoveryInfo'})
+        if($fn.Count -ne 1){throw 'Missing recovery validator'}
+        . ([ScriptBlock]::Create($fn[0].Extent.Text))
+        Check "$file native recovery enabled" {Assert-NativeRecoveryInfo $good}
+        Check "$file Chinese numeric flags accepted" {Assert-NativeRecoveryInfo $zh}
+        Check "$file disabled RE refused" {Must-Throw {Assert-NativeRecoveryInfo ($good.Replace('Windows RE enabled: 1','Windows RE enabled: 0'))}}
+        Check "$file disabled reinstall refused" {Must-Throw {Assert-NativeRecoveryInfo ($good.Replace('Setup enabled: 1','Setup enabled: 0'))}}
+        Check "$file wrong disk refused" {Must-Throw {Assert-NativeRecoveryInfo ($good.Replace('harddisk0','harddisk1'))}}
+        Check "$file wrong partition refused" {Must-Throw {Assert-NativeRecoveryInfo ($good.Replace('partition4','partition40'))}}
+        Check "$file wrong image folder refused" {Must-Throw {Assert-NativeRecoveryInfo ($good.Replace('RecoveryImage','RecoveryImageBackup'))}}
+    }
+    # Execute original CMD path validator, on synthetic REAgentC reports only.
+    $source=Get-Content (Join-Path $root 'current\Payload\FactoryCapture.cmd') -Raw
+    $a=$source.IndexOf(":CHECKNATIVE"+[char]13+[char]10)
+    if($a -lt 0){$a=$source.IndexOf(":CHECKNATIVE"+[char]10)}
+    $b=$source.IndexOf(':FAIL',$a)
+    if($a -lt 0 -or $b -le $a){throw 'Missing native CMD validator'}
+    $validator=Join-Path $fixture 'native.cmd'
+    [IO.File]::WriteAllText($validator,("@echo off"+[Environment]::NewLine+$source.Substring($a,$b-$a)),[Text.Encoding]::ASCII)
+    function Test-NativeCmd($info,[int]$expected){
+        $p=Join-Path $fixture 'native.txt'
+        [IO.File]::WriteAllText($p,$info,[Text.Encoding]::ASCII)
+        & $env:ComSpec /d /c $validator $p
+        if($LASTEXITCODE -ne $expected){throw ('Unexpected native path result: '+$LASTEXITCODE)}
+    }
+    Check 'CMD native paths accepted' {Test-NativeCmd $good 0}
+    Check 'CMD wrong disk refused' {Test-NativeCmd ($good.Replace('harddisk0','harddisk1')) 1}
+    Check 'CMD wrong partition refused' {Test-NativeCmd ($good.Replace('partition4','partition40')) 1}
+    Check 'CMD similarly named image path refused' {Test-NativeCmd ($good.Replace('RecoveryImage','RecoveryImageBackup')) 1}
+    Check 'CMD missing WinRE path refused' {Test-NativeCmd ("Setup Files: "+$nativePath+'RecoveryImage') 1}
     Write-Host ("PASS: "+$count+" compatibility gate checks using fixtures (not actual Win7)")
 }finally{Remove-Item -LiteralPath $fixture -Recurse -Force}
