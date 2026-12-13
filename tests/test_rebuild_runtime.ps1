@@ -8,7 +8,7 @@ $body=$lines[($i+1)..($lines.Length-1)] -join [Environment]::NewLine
 $tok=$null;$err=$null
 $ast=[System.Management.Automation.Language.Parser]::ParseInput($body,[ref]$tok,[ref]$err)
 if($err.Count){throw ($err | Out-String)}
-foreach($name in @('Assert-PreparationHost','Require-File','Assert-NoLinks','Invoke-Native','Inspect-PE','Read-WimHeader','Hash-File','Same-File','Get-IsoWimCandidates')){
+foreach($name in @('Assert-PreparationHost','Require-File','Assert-NoLinks','Invoke-Native','Inspect-PE','Read-WimHeader','Hash-File','Same-File','Get-IsoWimCandidates','Get-ProfessionalWimIndex')){
     $f=@($ast.EndBlock.Statements | Where-Object {$_ -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -eq $name})
     if($f.Count -ne 1){throw "Missing production function: $name"}
     . ([ScriptBlock]::Create($f[0].Extent.Text))
@@ -112,6 +112,14 @@ try{
             if($script:nativeFailure){throw 'Native AIK fixture failed, exit code 7'}
             return $script:fakeNativeAIK
         }
+        if($name -eq 'original-win7-list'){
+            $script:listingCalls++
+            return $script:mockListing
+        }
+        if($name -eq 'original-win7-info'){
+            $script:infoArguments=@($arguments)
+            return $script:mockInfo
+        }
         return $script:fakeNative
     }
     $dism='MOCK-NOT-EXECUTED'
@@ -121,6 +129,36 @@ try{
     Check 'PE 3.0 rejected' {$script:fakeNative=$valid.Replace('7601','7600');Must-Throw {Inspect-PE $wim 'mock'} 'Not Windows PE'}
     Check 'PE x86 rejected' {$script:fakeNative=$valid.Replace('x64','x86');Must-Throw {Inspect-PE $wim 'mock'} 'Not Windows PE'}
     Check 'non-PE rejected' {$script:fakeNative=$valid.Replace('WindowsPE','Client');Must-Throw {Inspect-PE $wim 'mock'} 'Not Windows PE'}
+    # Reproduce the exported SWM single-index case; no DISM name lookup.
+    $script:listingCalls=0
+    $script:mockInfo=@('Index : 1','Name : Windows 7 PROFESSIONAL','Version : 6.1.7601','Architecture : x64','Edition : Professional') -join [Environment]::NewLine
+    $validInfo=$script:mockInfo
+    Check 'exported WIM queried by numeric index 1 only' {
+        Must ((Get-ProfessionalWimIndex $wim $true) -eq 1) 'Wrong index'
+        Must ($script:listingCalls -eq 0) 'Unexpected enumeration'
+        Must ($script:infoArguments -contains '/Index:1') 'Numeric selector missing'
+        Must (!($script:infoArguments -match '^/Name:')) 'Name selector used'
+    }
+    Check 'ordinary WIM selects exact Professional index' {
+        $script:mockListing=@('Index : 1','Name : Windows 7 HOMEPREMIUM','Index : 3','Name : Windows 7 PROFESSIONAL') -join [Environment]::NewLine
+        $script:mockInfo=$validInfo.Replace('Index : 1','Index : 3')
+        Must ((Get-ProfessionalWimIndex $wim $false) -eq 3) 'Wrong Professional index'
+        Must ($script:infoArguments -contains '/Index:3') 'Wrong selector'
+    }
+    Check 'ambiguous Professional indexes rejected' {
+        $script:mockListing=@('Index : 1','Name : Windows 7 PROFESSIONAL','Index : 2','Name : Windows 7 PROFESSIONAL') -join [Environment]::NewLine
+        Must-Throw {Get-ProfessionalWimIndex $wim $false} 'exactly one'
+    }
+    Check 'wrong edition and architecture rejected' {
+        $script:mockInfo=$validInfo.Replace('Professional','Ultimate')
+        Must-Throw {Get-ProfessionalWimIndex $wim $true} 'required image name'
+        $script:mockInfo=$validInfo.Replace('x64','x86')
+        Must-Throw {Get-ProfessionalWimIndex $wim $true} 'required image name'
+    }
+    Check 'unexpected returned index rejected' {
+        $script:mockInfo=$validInfo.Replace('Index : 1','Index : 2')
+        Must-Throw {Get-ProfessionalWimIndex $wim $true} 'unexpected Professional image index'
+    }
     # Extract only the guard and deletion loop, never the actual build entrypoint.
     $a=$body.IndexOf('$mounts=Invoke-Native')
     $b=$body.IndexOf('    Set-Location -LiteralPath',$a)

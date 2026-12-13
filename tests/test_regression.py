@@ -337,6 +337,16 @@ class SingleBuildEntry(unittest.TestCase):
         self.assertLess(build.index("Convert-SplitInstallWim $original $normalized"), build.index("'/Mount-Wim'"))
         self.assertLess(build.index("Export-Win7NativeTools $iso $toolsDir"), build.index("Remove-Item -LiteralPath $target"))
 
+    def test_professional_metadata_uses_numeric_index(self):
+        build = source(B / "03_Rebuild_And_Verify_Win7_Deployment.cmd")
+        self.assertNotIn("/Name:Windows 7 PROFESSIONAL", build)
+        self.assertIn("function Get-ProfessionalWimIndex", build)
+        self.assertIn("Get-ProfessionalWimIndex $original ([bool]$normalized)", build)
+        self.assertIn("('/Index:'+$index)", build)
+        self.assertIn("Expected exactly one Windows 7 PROFESSIONAL image", build)
+        self.assertIn("DISM returned an unexpected Professional image index", build)
+        self.assertIn("!$sourceMountAttempted -and (Test-Path -LiteralPath $normalized", build)
+
     def test_split_wim_media_preserved_and_audit_export(self):
         audit = source(P / "AuditInitialize.ps1")
         disk = source(P / "PrepareFactoryDisk.cmd")

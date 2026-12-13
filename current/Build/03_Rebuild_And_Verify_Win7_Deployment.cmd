@@ -191,12 +191,41 @@ function Convert-SplitInstallWim($first,$destination){
     if($h.Length -ne 208 -or [BitConverter]::ToString($h,0,8) -ne '4D-53-57-49-4D-00-00-00' -or [BitConverter]::ToUInt16($h,40) -ne 1 -or [BitConverter]::ToUInt16($h,42) -ne 1 -or [BitConverter]::ToUInt32($h,44) -ne 1){throw 'Export did not produce a standalone single-image WIM.'}
     Write-Host 'PASS: SWM exported to standalone Windows 7 Professional install.wim.'
 }
+function Get-ProfessionalWimIndex($file,[bool]$singleImage){
+    if($singleImage){
+        # Convert-SplitInstallWim already validates that the export has exactly one image.
+        $index=1
+    }else{
+        $listing=Invoke-Native $dism @('/English','/Get-WimInfo',('/WimFile:'+$file)) 'original-win7-list'
+        $found=@()
+        $current=0
+        foreach($line in ($listing -split '\r?\n')){
+            if($line -match '^[ \t]*Index[ \t]*:[ \t]*(\d+)[ \t]*$'){
+                $current=[int]$Matches[1]
+            }elseif($line -match '^[ \t]*Name[ \t]*:[ \t]*Windows 7 PROFESSIONAL[ \t]*$' -and $current -gt 0){
+                $found+=,$current
+            }
+        }
+        if($found.Count -ne 1){throw 'Expected exactly one Windows 7 PROFESSIONAL image in the source WIM.'}
+        $index=$found[0]
+    }
+    $info=Invoke-Native $dism @('/English','/Get-WimInfo',('/WimFile:'+$file),('/Index:'+$index)) 'original-win7-info'
+    if($info -notmatch '(?im)^[ \t]*Name[ \t]*:[ \t]*Windows 7 PROFESSIONAL[ \t]*\r?$' -or
+       $info -notmatch '(?im)^[ \t]*Version[ \t]*:[ \t]*6\.1\.7601[ \t]*\r?$' -or
+       $info -notmatch '(?im)^[ \t]*Architecture[ \t]*:[ \t]*x64[ \t]*\r?$' -or
+       $info -notmatch '(?im)^[ \t]*Edition[ \t]*:[ \t]*Professional[ \t]*\r?$'){throw 'The selected ISO does not contain Windows 7 PROFESSIONAL SP1 x64 with the required image name.'}
+    $match=[regex]::Match($info,'(?im)^[ \t]*Index[ \t]*:[ \t]*(\d+)[ \t]*\r?$')
+    if(!$match.Success -or [int]$match.Groups[1].Value -ne $index){throw 'DISM returned an unexpected Professional image index.'}
+    return [int]$index
+}
 function Export-Win7NativeTools($iso,$destination){
     Require-File $iso
     if([IO.Path]::GetExtension($iso) -ine '.iso'){throw 'Select the Windows 7 installation ISO.'}
     $iso=(Get-Item -LiteralPath $iso).FullName
     $ownIso=$false
     $sourceMounted=$false
+    $sourceMountAttempted=$false
+    $normalized=$null
     $sourceMount=Join-Path $logDir 'OriginalWin7Mount'
     try{
         $diskImage=Get-DiskImage -ImagePath $iso -ErrorAction Stop
@@ -214,12 +243,10 @@ function Export-Win7NativeTools($iso,$destination){
             $null=Invoke-Native $imagex @('/info',$normalized) 'imagex-exported-win7'
             $original=$normalized
         }
-        $info=Invoke-Native $dism @('/English','/Get-WimInfo',('/WimFile:'+$original),'/Name:Windows 7 PROFESSIONAL') 'original-win7-info'
-        if($info -notmatch '(?im)^\s*Version\s*:\s*6\.1\.7601\s*$' -or $info -notmatch '(?im)^\s*Architecture\s*:\s*x64\s*$' -or $info -notmatch '(?im)^\s*Edition\s*:\s*Professional\s*$'){throw 'The selected ISO does not contain Windows 7 PROFESSIONAL SP1 x64 with the required image name.'}
-        $match=[regex]::Match($info,'(?im)^\s*Index\s*:\s*(\d+)\s*$')
-        if(!$match.Success){throw 'Unable to determine Professional image index.'}
+        $index=Get-ProfessionalWimIndex $original ([bool]$normalized)
         [void][IO.Directory]::CreateDirectory($sourceMount)
-        $null=Invoke-Native $dism @('/English','/Mount-Wim',('/WimFile:'+$original),('/Index:'+$match.Groups[1].Value),('/MountDir:'+$sourceMount),'/ReadOnly','/CheckIntegrity') 'mount-original-win7'
+        $sourceMountAttempted=$true
+        $null=Invoke-Native $dism @('/English','/Mount-Wim',('/WimFile:'+$original),('/Index:'+$index),('/MountDir:'+$sourceMount),'/ReadOnly','/CheckIntegrity') 'mount-original-win7'
         $sourceMounted=$true
         $sys=Join-Path $sourceMount 'Windows\System32'
         [void][IO.Directory]::CreateDirectory($destination)
@@ -242,6 +269,7 @@ function Export-Win7NativeTools($iso,$destination){
         }
         $null=Invoke-Native $dism @('/English','/Unmount-Wim',('/MountDir:'+$sourceMount),'/Discard') 'unmount-original-win7'
         $sourceMounted=$false
+        $sourceMountAttempted=$false
         Remove-Item -LiteralPath $sourceMount -Force
         if($normalized -and (Test-Path -LiteralPath $normalized)){
             Remove-Item -LiteralPath $normalized -Force
@@ -250,10 +278,15 @@ function Export-Win7NativeTools($iso,$destination){
         Write-Host 'PASS: Windows 7 AMD64 native findstr.exe and fc.exe exported from the selected ISO (with available MUI resources).'
     }finally{
         if($sourceMounted){
-            try{$null=Invoke-Native $dism @('/English','/Unmount-Wim',('/MountDir:'+$sourceMount),'/Discard') 'unmount-original-win7-on-failure';$sourceMounted=$false}
+            try{$null=Invoke-Native $dism @('/English','/Unmount-Wim',('/MountDir:'+$sourceMount),'/Discard') 'unmount-original-win7-on-failure';$sourceMounted=$false;$sourceMountAttempted=$false}
             catch{Write-Host ('Original WIM unmount failed: '+$_.Exception.Message)}
         }
-        if($ownIso -and !$sourceMounted){
+        # Do not delete a WIM if a mount was attempted but not confirmed released.
+        if($normalized -and !$sourceMountAttempted -and (Test-Path -LiteralPath $normalized -PathType Leaf)){
+            try{Remove-Item -LiteralPath $normalized -Force -ErrorAction Stop;Write-Host 'Temporary merged WIM removed after failure.'}
+            catch{Write-Host ('WARNING: Temporary WIM cleanup failed: '+$_.Exception.Message) -ForegroundColor Yellow}
+        }
+        if($ownIso -and !$sourceMounted -and !$sourceMountAttempted){
             try{Dismount-DiskImage -ImagePath $iso -ErrorAction Stop | Out-Null}
             catch{
                 $message='WARNING: ISO dismount failed: '+$_.Exception.Message
