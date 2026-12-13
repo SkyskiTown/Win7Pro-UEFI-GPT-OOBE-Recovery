@@ -19,9 +19,9 @@ diskpart /s X:\FactoryDiskPreflight.txt > X:\FactoryDiskPreflight.log 2>&1
 if errorlevel 1 goto FAIL
 set "DISKCOUNT=0"
 set "DISKNUMBER="
-for /f "tokens=1,2" %%A in ('findstr /r /c:"^ *[^ ][^ ]*  *[0-9][0-9]*  " X:\FactoryDiskPreflight.log') do (
+for /f "tokens=1,2,3" %%A in ('findstr /r /c:"^ *[^ ][^ ]*  *[0-9][0-9]*  " /c:"^ *[*]  *[^ ][^ ]*  *[0-9][0-9]*  " X:\FactoryDiskPreflight.log') do (
  set /a DISKCOUNT+=1
- set "DISKNUMBER=%%B"
+ if "%%A"=="*" (set "DISKNUMBER=%%C") else (set "DISKNUMBER=%%B")
 )
 if not "%DISKCOUNT%"=="1" goto FAIL
 if not "%DISKNUMBER%"=="0" goto FAIL
@@ -35,6 +35,8 @@ if errorlevel 1 goto FAIL
 REM One internal disk only; disconnect all other disks before booting this DVD.
 REM Do not use NOERR. A failed command must not proceed to OS installation.
 >X:\FactoryDisk.started echo STARTED
+if errorlevel 1 goto FAIL
+if not exist X:\FactoryDisk.started goto FAIL
 (
  echo select disk 0
  echo clean
@@ -53,6 +55,8 @@ diskpart /s X:\FactoryDisk.txt >X:\FactoryDisk.log 2>&1
 if errorlevel 1 goto FAIL
 type X:\FactoryDisk.log
 >X:\FactoryDisk.ready echo READY
+if errorlevel 1 goto FAIL
+if not exist X:\FactoryDisk.ready goto FAIL
 exit /b 0
 :FAIL
 echo ERROR: Factory disk preparation failed. Do not continue Windows Setup.
