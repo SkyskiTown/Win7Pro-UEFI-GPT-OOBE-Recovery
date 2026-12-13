@@ -17,7 +17,10 @@ if not exist "%STAGE%\sources\$OEM$\$1\FactoryAutomation\CapturePE.wim" goto FAI
 if not exist "%STAGE%\sources\$OEM$\$1\FactoryAutomation\boot.sdi" goto FAIL
 if not exist "%STAGE%\sources\$OEM$\$1\FactoryAutomation\AuditInitialize.ps1" goto FAIL
 if not exist "%STAGE%\sources\$OEM$\$1\FactoryAutomation\ContinueAfterDrivers.ps1" goto FAIL
-for %%F in ("%STAGE%\sources\$OEM$\$1\FactoryAutomation\CapturePE.wim") do if %%~zF EQU 0 goto FAIL
+for %%F in (CapturePE.wim boot.sdi AuditInitialize.ps1 ContinueAfterDrivers.ps1 AuditStart.cmd Continue_After_Drivers.cmd OOBE_Unattend.xml Install_TH67_Drivers.ps1) do (
+ if not exist "%STAGE%\sources\$OEM$\$1\FactoryAutomation\%%F" goto FAIL
+ for %%G in ("%STAGE%\sources\$OEM$\$1\FactoryAutomation\%%F") do if %%~zG EQU 0 goto FAIL
+)
 set "OEM=%STAGE%\sources\$OEM$\$1\FactoryAutomation"
 if "%TH67_FULL_DRIVERS%"=="1" if not exist "%OEM%\TH67FullDrivers.required" goto FAIL
 if exist "%OEM%\TH67FullDrivers.required" (

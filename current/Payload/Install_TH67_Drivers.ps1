@@ -1,4 +1,4 @@
-param([switch]$ValidateOnly,[string]$PackPath)
+﻿param([switch]$ValidateOnly,[string]$PackPath)
 $ErrorActionPreference='Stop'
 $root='C:\FactoryAutomation'
 $log=Join-Path $root 'Logs\TH67Drivers'
@@ -7,7 +7,7 @@ function Hash-File([string]$path){
     $h=[Security.Cryptography.SHA256]::Create()
     $f=[IO.File]::OpenRead($path)
     try { return [BitConverter]::ToString($h.ComputeHash($f)).Replace('-','') }
-    finally { $f.Dispose();$h.Dispose() }
+    finally { $f.Dispose();$h.Clear() }
 }
 function Get-Pack([string]$dir){
     $dir=[IO.Path]::GetFullPath($dir).TrimEnd('\')

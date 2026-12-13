@@ -59,3 +59,5 @@ Microsoft ImageX 3.0: https://support.microsoft.com/en-us/topic/imagex-exe-canno
 原生恢复：控制面板的高级恢复方法 / F8 修复计算机中的重新安装 Windows；不使用自制还原程序。原生重装可能生成 Windows.old，不保证格式化 C 盘。脱机 REAgentC 调用及恢复尚需实机验证。
 
 捕获及最终注册通过后, 删除专用捕获 BCD 对象和 FactoryTools, 将日志核对并转移至 C:\FactoryAutomation\Logs\FinalCapture, 删除临时识别标记, 再隐藏恢复分区。保留原生 WinRE 及 install.wim。清理失败停止, 不自动重启。实际清理待实机验证。
+
+Windows 7 兼容性：安装前读取 Setup Panther UEFI 日志并执行单磁盘只读预检；审核和封装前使用 DiskPart 验证 GPT 分区类型与编号，避免 WMI 漏掉 MSR。ImageX 排除 FactoryAutomation。仅支持简中/英文 DiskPart 输出。旧版系统实际执行尚未验证。

@@ -41,3 +41,5 @@ Safety:
 Native Windows 7 recovery: the Advanced recovery methods / F8 Repair Your Computer reinstall option must use the hidden partition's custom install.wim, without DVD. The PE registers the final WIM with Windows 7 REAgentC /setosimage /path R:\RecoveryImage /target W:\Windows and checks the reported locations before hiding. Native reinstall may leave Windows.old; actual offline registration and recovery remain untested on Windows 7.
 
 After final image registration passes, remove only the two private capture BCD objects from the explicit EFI BCD store, delete temporary FactoryTools and marker, verify and transfer logs to C:\FactoryAutomation\Logs\FinalCapture, then hide Recovery. Native WinRE and install.wim remain. Cleanup failures stop automatic reboot. Hardware validation is still required.
+
+Windows 7 compatibility: Setup Panther firmware evidence and a read-only single-disk preflight precede clean. DiskPart validates four GPT partitions rather than relying on WMI to expose the MSR. ImageX excludes FactoryAutomation. English/Simplified Chinese DiskPart output only. Actual Windows 7/WinPE 3.1 execution remains unverified.

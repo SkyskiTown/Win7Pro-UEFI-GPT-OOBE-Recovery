@@ -36,10 +36,12 @@ class Configuration(unittest.TestCase):
     def test_wipes_only_declared_disk_zero(self):
         self.assertIsNone(self.answer.find(".//w:DiskConfiguration", NS))
         disk = source(P / "PrepareFactoryDisk.cmd")
-        self.assertEqual(re.findall(r"echo select disk (\d+)", disk), ["0"])
+        self.assertEqual(set(re.findall(r"echo select disk (\d+)", disk)), {"0"})
         self.assertIn("echo clean", disk)
         self.assertNotIn("clean all", disk)
-        self.assertLess(disk.index("PEFirmwareType"), disk.index("echo clean"))
+        self.assertLess(disk.index("Detected boot environment: UEFI"), disk.index("echo clean"))
+        self.assertLess(disk.index('if not "%DISKCOUNT%"=="1" goto FAIL'), disk.index("echo clean"))
+        self.assertLess(disk.index('if not "%DISKNUMBER%"=="0" goto FAIL'), disk.index("echo clean"))
 
     def test_partition_layout_and_order(self):
         disk = source(P / "PrepareFactoryDisk.cmd")
@@ -155,6 +157,9 @@ class AuditPhase(unittest.TestCase):
     def test_offset_and_partition_count(self):
         self.assertIn("1048576", self.audit)
         self.assertIn("Expected 4 pre-created GPT partitions", self.audit)
+        self.assertIn("Assert-FactoryLayout", self.audit)
+        self.assertNotIn("$parts.Count -ne 4", self.audit)
+        self.assertIn("e3c9e316-0b5c-4db8-817d-f92df00215ae", self.audit)
         self.assertIn("C: is not Disk 0 partition 3.", self.audit)
 
     def test_recovery_materials(self):
@@ -239,6 +244,8 @@ class CapturePhase(unittest.TestCase):
     def test_native_final_registration(self):
         self.assertIn('/flags "Professional"', self.cap)
         self.assertIn("/verify /check", self.cap)
+        self.assertIn(r"echo \FactoryAutomation", self.cap)
+        self.assertIn(r"/config X:\FactoryCapture.ini", self.cap)
         register = r"reagentc.exe /setosimage /path R:\RecoveryImage /target W:\Windows"
         info = r"reagentc.exe /info /target W:\Windows"
         self.assertLess(self.cap.index(r"move R:\RecoveryImage\install.new.wim R:\RecoveryImage\install.wim"), self.cap.index(register))

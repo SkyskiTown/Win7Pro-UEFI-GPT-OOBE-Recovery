@@ -43,19 +43,46 @@ if(!$disk){Stop-Stage 'Disk 0 not found.'}
 if($disk.InterfaceType -eq 'USB'){Stop-Stage 'Disk 0 appears to be a USB device.'}
 $disks=@(Get-WmiObject Win32_DiskDrive)
 if($disks.Count -ne 1){Stop-Stage 'Expected exactly one physical disk. Disconnect other disks and review before continuing.'}
+# DiskPart sees the MSR even when Win32_DiskPartition omits it.
+function Get-PartitionDetail([int]$number){
+    $inputFile=Join-Path $log ('partition-'+$number+'.txt')
+    [IO.File]::WriteAllText($inputFile,("select disk 0`r`nselect partition "+$number+"`r`ndetail partition`r`n"),[Text.Encoding]::ASCII)
+    $result=(& diskpart.exe /s $inputFile | Out-String)
+    $rc=$LASTEXITCODE
+    $result | Out-File (Join-Path $log ('partition-'+$number+'.log'))
+    if($rc -ne 0){throw ('DiskPart detail failed: '+$number)}
+    return $result
+}
+function Assert-FactoryLayout{
+    $inputFile=Join-Path $log 'partition-list.txt'
+    [IO.File]::WriteAllText($inputFile,"select disk 0`r`nlist partition`r`n",[Text.Encoding]::ASCII)
+    $result=(& diskpart.exe /s $inputFile | Out-String)
+    $rc=$LASTEXITCODE
+    $result | Out-File (Join-Path $log 'partition-list.log')
+    $rows=[regex]::Matches($result,'(?m)^\s*\*?\s*(?:Partition|分区)\s+(\d+)\s+[^\r\n]+')
+    if($rc -ne 0 -or $rows.Count -ne 4){throw 'Expected 4 pre-created GPT partitions (DiskPart).'}
+    for($i=0;$i -lt 4;$i++){if([int]$rows[$i].Groups[1].Value -ne ($i+1)){throw 'Unexpected partition number.'}}
+    $types=@('c12a7328-f81f-11d2-ba4b-00a0c93ec93b','e3c9e316-0b5c-4db8-817d-f92df00215ae','ebd0a0a2-b9e5-4433-87c0-68b6b72699c7','ebd0a0a2-b9e5-4433-87c0-68b6b72699c7')
+    for($i=1;$i -le 4;$i++){
+        $detail=Get-PartitionDetail $i
+        if($detail -notmatch $types[$i-1]){throw ('Unexpected GPT partition type: '+$i)}
+        if($i -eq 3 -and $detail -notmatch '(?m)^\s*\*?\s*(?:Volume|卷)\s+\d+\s+C\s'){throw 'C: is not Disk 0 partition 3.'}
+    }
+}
+Assert-FactoryLayout
 $parts=@(Get-WmiObject Win32_DiskPartition -Filter 'DiskIndex=0' | Sort-Object StartingOffset)
-if($parts.Count -ne 4){Stop-Stage ('Expected 4 pre-created GPT partitions, found '+$parts.Count)}
-if($parts[0].Size -lt 99000000 -or $parts[0].Size -gt 110000000){Stop-Stage 'EFI partition is not approximately 100 MiB.'}
-if($parts[1].Size -lt 130000000 -or $parts[1].Size -gt 140000000){Stop-Stage 'MSR partition is not approximately 128 MiB.'}
+if($parts.Count -lt 2){Stop-Stage 'WMI data partitions missing.'}
 foreach($p in $parts){if(([int64]$p.StartingOffset % 1048576) -ne 0){Stop-Stage 'A partition is not aligned on a 1 MiB boundary.'}}
 $c=Get-WmiObject Win32_LogicalDisk -Filter "DeviceID='C:'"
 if(!$c -or $c.DriveType -ne 3){Stop-Stage 'C: is not a local fixed Windows drive.'}
 if([int64]$c.Size -lt 68GB){Stop-Stage 'C: too small for this 32 GiB recovery layout.'}
 if(!(Test-Path 'C:\Windows\System32\Sysprep\Sysprep.exe')){Stop-Stage 'Windows audit installation not recognized.'}
-if($parts[3].Size -ne 32GB){Stop-Stage 'Partition 4 is not the pre-created 32 GiB Recovery partition.'}
-$cLinks=@($parts[2].GetRelated('Win32_LogicalDisk'))
+$recovery=$parts[$parts.Count-1]
+$windows=$parts[$parts.Count-2]
+if($recovery.Size -ne 32GB){Stop-Stage 'Partition 4 is not the pre-created 32 GiB Recovery partition.'}
+$cLinks=@($windows.GetRelated('Win32_LogicalDisk'))
 if($cLinks.Count -ne 1 -or $cLinks[0].DeviceID -ne 'C:'){Stop-Stage 'C: is not Disk 0 partition 3.'}
-$rLinks=@($parts[3].GetRelated('Win32_LogicalDisk'))
+$rLinks=@($recovery.GetRelated('Win32_LogicalDisk'))
 if($rLinks.Count -gt 1){Stop-Stage 'Unexpected multiple drive letters on partition 4.'}
 if($rLinks.Count -eq 1){
     if($rLinks[0].VolumeName -ne 'FACTORYREC' -or $rLinks[0].FileSystem -ne 'NTFS'){Stop-Stage 'Partition 4 label or filesystem mismatch.'}
@@ -70,8 +97,10 @@ if($rLinks.Count -eq 1){
 }
 Start-Sleep -Seconds 2
 $parts=@(Get-WmiObject Win32_DiskPartition -Filter 'DiskIndex=0' | Sort-Object StartingOffset)
-if($parts.Count -ne 4){Stop-Stage 'Partition count changed unexpectedly.'}
-$rLinks=@($parts[3].GetRelated('Win32_LogicalDisk'))
+Assert-FactoryLayout
+$recovery=$parts[$parts.Count-1]
+if((Get-PartitionDetail 4) -notmatch '(?m)^\s*\*?\s*(?:Volume|卷)\s+\d+\s+R\s'){Stop-Stage 'R: is not Disk 0 partition 4.'}
+$rLinks=@($recovery.GetRelated('Win32_LogicalDisk'))
 if($rLinks.Count -ne 1 -or $rLinks[0].DeviceID -ne 'R:' -or $rLinks[0].VolumeName -ne 'FACTORYREC' -or $rLinks[0].FileSystem -ne 'NTFS' -or !(Test-Path 'R:\')){Stop-Stage 'R: is not the expected pre-created Recovery volume.'}
 Write-Host 'Using pre-created Recovery partition; no resize or format performed.'
 New-Item 'R:\Recovery\WindowsRE' -ItemType Directory -Force | Out-Null
@@ -88,7 +117,8 @@ if([int64](Get-Item $src).Length -ge ([int64](Get-WmiObject Win32_LogicalDisk -F
 Copy-Item $src 'R:\RecoveryImage\install.wim' -Force
 if((Get-Item 'R:\RecoveryImage\install.wim').Length -ne (Get-Item $src).Length){Stop-Stage 'Original install.wim copy length mismatch.'}
 # A pre-existing RE registration can prevent relocation. Disable first if it is enabled.
-& reagentc.exe /disable 2>&1 | Out-File (Join-Path $log 'reagentc-disable.txt')
+$previous=$ErrorActionPreference
+try{$ErrorActionPreference='Continue';& reagentc.exe /disable 2>&1 | Out-File (Join-Path $log 'reagentc-disable.txt')}finally{$ErrorActionPreference=$previous}
 & reagentc.exe /setreimage /path R:\Recovery\WindowsRE
 if($LASTEXITCODE -ne 0){Stop-Stage 'reagentc /setreimage failed.'}
 & reagentc.exe /setosimage /path R:\RecoveryImage

@@ -5,9 +5,32 @@ if /i not "%SystemDrive%"=="X:" exit /b 1
 if not exist "%~dp0Win7MergedDisc.tag" goto FAIL
 if not exist "%~dp0sources\install.wim" goto FAIL
 if exist X:\FactoryDisk.started goto FAIL
-wpeutil UpdateBootInfo >nul 2>&1
+REM Win7 Setup records actual firmware detection in its Panther log.
+REM Do not depend on the newer PEFirmwareType registry value.
+if not exist X:\Windows\Panther\setupact.log goto FAIL
+findstr /i /l /c:"Callback_BootEnvironmentDetect: Detected boot environment: BIOS" X:\Windows\Panther\setupact.log >nul
+if not errorlevel 1 goto FAIL
+if errorlevel 2 goto FAIL
+findstr /i /l /c:"Callback_BootEnvironmentDetect: Detected boot environment: UEFI" X:\Windows\Panther\setupact.log >nul
 if errorlevel 1 goto FAIL
-reg query HKLM\SYSTEM\CurrentControlSet\Control /v PEFirmwareType | findstr /i /r "REG_DWORD *0x2$" >nul
+REM Check physical disk enumeration BEFORE any destructive operation.
+> X:\FactoryDiskPreflight.txt echo list disk
+diskpart /s X:\FactoryDiskPreflight.txt > X:\FactoryDiskPreflight.log 2>&1
+if errorlevel 1 goto FAIL
+set "DISKCOUNT=0"
+set "DISKNUMBER="
+for /f "tokens=1,2" %%A in ('findstr /r /c:"^ *[^ ][^ ]*  *[0-9][0-9]*  " X:\FactoryDiskPreflight.log') do (
+ set /a DISKCOUNT+=1
+ set "DISKNUMBER=%%B"
+)
+if not "%DISKCOUNT%"=="1" goto FAIL
+if not "%DISKNUMBER%"=="0" goto FAIL
+> X:\FactoryDiskDetail.txt echo select disk 0
+>> X:\FactoryDiskDetail.txt echo detail disk
+diskpart /s X:\FactoryDiskDetail.txt > X:\FactoryDiskDetail.log 2>&1
+if errorlevel 1 goto FAIL
+REM Only accept known internal storage bus types (English/Chinese output values).
+findstr /i /r /c:": *ATA *$" /c:": *SATA *$" /c:": *SCSI *$" /c:": *RAID *$" /c:": *SAS *$" /c:": *IDE *$" X:\FactoryDiskDetail.log >nul
 if errorlevel 1 goto FAIL
 REM One internal disk only; disconnect all other disks before booting this DVD.
 REM Do not use NOERR. A failed command must not proceed to OS installation.
@@ -33,6 +56,7 @@ type X:\FactoryDisk.log
 exit /b 0
 :FAIL
 echo ERROR: Factory disk preparation failed. Do not continue Windows Setup.
-echo Review X:\FactoryDisk.log using Shift+F10. Reboot only after inspecting the disk.
+echo Review X:\FactoryDiskPreflight.log, X:\FactoryDiskDetail.log and X:\FactoryDisk.log.
+echo Reboot only after inspecting the disk.
 pause
 goto FAIL

@@ -27,6 +27,8 @@ REM Win7 REAgentC can move Winre.wim into a GUID subdirectory.
 dir /a:-d /s /b R:\Recovery\Winre.wim > X:\NativeWinRE.txt 2>nul
 if errorlevel 1 goto FAIL
 if not exist W:\Windows\System32\reagentc.exe goto FAIL
+if not exist X:\Windows\System32\bcdedit.exe goto FAIL
+if not exist X:\Windows\System32\fc.exe goto FAIL
 if not exist W:\FactoryAutomation\Logs\sealed.flag goto FAIL
 if not exist R:\FactoryTools\CapturePE.wim goto FAIL
 if exist R:\RecoveryImage\install.new.wim goto FAIL
@@ -35,8 +37,25 @@ if not exist R:\Logs mkdir R:\Logs
 if not exist R:\Logs goto FAIL
 if exist W:\Windows\Panther\Unattend.xml echo Capturing previously prepared Windows OOBE state. > R:\Logs\capture.log
 if not exist R:\Logs\capture.log echo Starting offline capture. > R:\Logs\capture.log
+REM Exclude the deployed temporary payload without overriding normal WIM exclusions.
+REM Use a root-relative exclusion so the restored system has no FactoryAutomation folder.
+(
+echo [ExclusionList]
+echo \FactoryAutomation
+echo \pagefile.sys
+echo \hiberfil.sys
+echo \System Volume Information
+echo \$Recycle.Bin
+echo \RECYCLER
+echo \Windows\CSC
+echo [CompressionExclusionList]
+echo *.mp3
+echo *.zip
+echo *.cab
+echo *.wim
+) > X:\FactoryCapture.ini
 REM ImageX captures the Windows partition offline; later REAgentC updates its recovery registration.
-X:\Windows\System32\imagex.exe /capture W:\ R:\RecoveryImage\install.new.wim "Windows 7 PROFESSIONAL" "Windows 7 Professional SP1 Driver OOBE Factory" /flags "Professional" /compress maximum /verify /check >> R:\Logs\capture.log 2>&1
+X:\Windows\System32\imagex.exe /capture W:\ R:\RecoveryImage\install.new.wim "Windows 7 PROFESSIONAL" "Windows 7 Professional SP1 Driver OOBE Factory" /flags "Professional" /compress maximum /verify /check /config X:\FactoryCapture.ini >> R:\Logs\capture.log 2>&1
 if errorlevel 1 goto FAIL
 X:\Windows\System32\imagex.exe /info R:\RecoveryImage\install.new.wim >> R:\Logs\capture.log 2>&1
 if errorlevel 1 goto FAIL

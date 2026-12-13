@@ -301,3 +301,7 @@ reagentc /info
 ### 捕获临时文件清理
 
 最终 WIM 注册及路径验证成功后，在 PE 中通过 EFI 分区的明确 BCD 存储路径仅删除两个私有捕获启动对象，保留原生 WinRE 启动对象与 RAMDisk 配置。随后删除 Recovery 内临时 FactoryTools 和识别标记，将部署日志逐个核对后移至 Windows 分区的 `C:\FactoryAutomation\Logs\FinalCapture`，再移除恢复分区盘符并隐藏。未捕获进 WIM 的最终日志只存在于本次安装的系统中。任何清理失败均停止自动重启；不得盲目重跑捕获。实际 ESP 访问、BCD 删除及 RAM 中运行的 PE 文件清理仍需实机验证。最终恢复分区仅保留原生 WinRE、RecoveryImage 和文件系统自身管理文件。
+
+### Windows 7 兼容性修订（待旧版环境验证）
+
+安装前使用 Win7 Setup Panther 日志的 UEFI 检测记录，不依赖较新的 PEFirmwareType；DiskPart 只读预检确认单磁盘、Disk 0、已知内部总线类型，否则拒绝清盘。审核阶段和封装前使用 DiskPart 读取四个 GPT 分区及类型，不再依赖 WMI 返回 MSR。仅支持简中/英文 DiskPart 输出；日志或格式异常即停止。ImageX 配置排除 C:\FactoryAutomation；最终安装仍保留诊断日志，恢复镜像不包含部署目录。Windows 7 原生脱机 REAgentC 有历史资料示例，但具体 PE 运行及恢复仍未验证。仍需使用 Windows 7 SP1 + WinPE 3.1 + WSIM 完成实际测试。
