@@ -5,7 +5,9 @@
 **警告：部署自动清空内部 Disk 0。务必先外部整盘备份并确认只有目标内部硬盘及安装 U 盘。** 现有应答文件固定 Disk 0 Partition 3，所以必须确认内部盘为 Disk 0、安装 U 盘为 Disk 1；编号不同、额外磁盘或无法证实介质归属时停止，不能绕过检查。
 
 ## Win11 制作步骤
-1. 安装简中 AIK 完整版 [KB3AIK_CN.iso](https://www.microsoft.com/zh-cn/download/details.aspx?id=5753) 及 [SP1 补充包](https://www.microsoft.com/zh-cn/download/details.aspx?id=5188)。将完整原版 AIK 解压到 `C:\Win7AIKSource`；补充包单独解压并按原教程复制到已安装 AIK 的 Tools\PETools。原版 AIK 文件仍会完整复制到 U 盘。
+1. 安装简中 AIK 完整版 [KB3AIK_CN.iso](https://www.microsoft.com/zh-cn/download/details.aspx?id=5753) 及 [SP1 补充包 waik_supplement_zh-cn.iso](https://www.microsoft.com/zh-cn/download/details.aspx?id=5188)。使用 UltraISO 将完整原版 AIK 解压到 C:\Win7AIKSource，运行 StartCD.exe 或 wAIKAMD64.msi 安装。补充包单独解压到 C:\Win7AIKSupplement，以管理员 CMD 执行：
+   xcopy "C:\Win7AIKSupplement\*" "C:\Program Files\Windows AIK\Tools\PETools\" /ERDY
+   如 AIK 位于其他目录则相应调整。原版 AIK 文件仍会完整复制到 U 盘。
 2. 下载完整仓库并解压到任意位置，双击 `current\Build\03_Rebuild_And_Verify_Win7_Deployment.cmd`。成功标志为 PASS: CLEAN REBUILD AND FILE VERIFICATION COMPLETE.；生成目录 C:\Win7UltraISO_Additions，日志 C:\Win7Rebuild_Logs。名称沿用历史版本，不代表需要光盘。
 3. Windows SIM 分别验证 Autounattend.xml 和 OOBE_Unattend.xml；确认原版 install.wim 包含 Windows 7 PROFESSIONAL。
 4. 用 [Rufus](https://rufus.ie/) 选择原版 Win7 SP1 x64 ISO、64GB U 盘、GPT/UEFI、FAT32（固件支持时）。Rufus 会清空所选 U 盘，务必选对。此版本只支持未分卷 install.wim，所有文件须小于 4 GiB；如果超限就停止，不要选择自动分卷或 NTFS/UEFI:NTFS 方案。64GB 容量足够不代表单文件无限制。

@@ -36,7 +36,10 @@ class Configuration(unittest.TestCase):
     def test_wipes_only_declared_disk_zero(self):
         self.assertIsNone(self.answer.find(".//w:DiskConfiguration", NS))
         disk = source(P / "PrepareFactoryDisk.cmd")
-        self.assertEqual(set(re.findall(r"echo select disk (\d+)", disk)), {"0"})
+        self.assertEqual(set(re.findall(r"echo select disk (\d+)", disk)), {"0", "1"})
+        destructive = disk[disk.index("echo select disk 0", disk.index(">X:\\FactoryDisk.started")):disk.index(")>X:\\FactoryDisk.txt")]
+        self.assertEqual(re.findall(r"echo select disk (\d+)", destructive), ["0"])
+        self.assertIn("echo clean", destructive)
         self.assertIn("echo clean", disk)
         self.assertNotIn("clean all", disk)
         self.assertLess(disk.index("Detected boot environment: UEFI"), disk.index("echo clean"))
@@ -86,10 +89,11 @@ class BuildAndStaging(unittest.TestCase):
         cls.build = source(B / "00_Prepare_Files_For_UltraISO.cmd")
         cls.verify = source(B / "01_Verify_Staging_For_UltraISO.cmd")
 
-    def test_only_ultraiso_for_authoring(self):
-        self.assertIn("ULTRAISO", self.build)
+    def test_usb_staging_without_media_format(self):
+        self.assertIn("UEFI FAT32 USB", self.build)
         self.assertNotIn("oscdimg", self.build.lower())
-        self.assertIn("MERGE sources FOLDER", self.build)
+        self.assertIn("MERGE ALL CONTENTS", self.build)
+        self.assertIn("NO USB HAS BEEN FORMATTED", self.build)
 
     def test_aik_source_variants(self):
         for rel in ("StartCD.exe", r"x64\StartCD.exe", "wAIKAMD64.msi",

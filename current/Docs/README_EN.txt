@@ -5,7 +5,9 @@
 **WARNING: the deployment erases the entire internal Disk 0.** Back up externally first. Only the target internal disk and the installation USB may be connected. Setup requires internal Disk 0 and USB Disk 1; if their order differs, or USB ownership cannot be proved, it stops before clean. Do not bypass this protection.
 
 ## Windows 11 preparation
-1. Install original zh-CN AIK (KB3AIK_CN.iso) and apply zh-CN SP1 supplement (waik_supplement_zh-cn.iso). Keep full original AIK extracted to C:\Win7AIKSource. See README.md historical AIK steps.
+1. Install original zh-CN AIK (KB3AIK_CN.iso) and apply zh-CN SP1 supplement (waik_supplement_zh-cn.iso). Extract original AIK media to C:\Win7AIKSource and install using StartCD.exe or wAIKAMD64.msi. Extract supplement separately to C:\Win7AIKSupplement and run elevated CMD:
+   xcopy "C:\Win7AIKSupplement\*" "C:\Program Files\Windows AIK\Tools\PETools\" /ERDY
+   Adjust the destination if AIK was installed elsewhere.
 2. Extract current repository anywhere, run current\Build\03_Rebuild_And_Verify_Win7_Deployment.cmd. Require PASS: CLEAN REBUILD AND FILE VERIFICATION COMPLETE. Logs: C:\Win7Rebuild_Logs.
 3. Validate both answer files against the original Professional SP1 x64 catalog in Windows SIM. Verify original install.wim contains Windows 7 PROFESSIONAL.
 4. Use Rufus (https://rufus.ie/) to create a UEFI (non-CSM boot selection) Windows 7 x64 installation USB using the original ISO; choose FAT32 and GPT where supported by firmware. Rufus erases the selected USB, so verify it is the 64 GB USB. Do not use NTFS-only, Ventoy, split WIM or multi-volume media for this version. All files must be smaller than 4 GiB. If install.wim is larger, stop: split-WIM support is not implemented.

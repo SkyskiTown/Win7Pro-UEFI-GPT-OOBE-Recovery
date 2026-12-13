@@ -26,10 +26,10 @@ if exist "%STAGE%\TH67Drivers" goto FAIL
 if exist "%STAGE%\sources\$OEM$\$1\FactoryAutomation\TH67FullDrivers.required" goto FAIL
 if exist "%STAGE%\sources\$OEM$\$1\FactoryAutomation\Install_TH67_Drivers.ps1" goto FAIL
 echo PASS: Staging files are present.
-echo This does NOT verify the Windows 7 source WIM, DVD size or UEFI optical boot catalog.
-echo Open the original Windows 7 ISO in UltraISO and MERGE these files.
-echo Confirm original sources\install.wim, UEFI El Torito entry and Win7MergedDisc.tag.
+echo This does NOT verify the Windows 7 source WIM, USB file sizes or UEFI USB boot.
+echo Create a Windows 7 x64 UEFI FAT32 USB and MERGE these files into its root.
+echo Confirm original sources\install.wim, EFI\BOOT\BOOTX64.EFI and Win7MergedDisc.tag.
 exit /b 0
 :FAIL
-echo FAIL: Staging is incomplete. Do NOT burn the ISO.
+echo FAIL: Staging is incomplete. Do NOT deploy.
 exit /b 1
