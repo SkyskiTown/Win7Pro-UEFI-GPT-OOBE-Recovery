@@ -343,7 +343,11 @@ class SingleBuildEntry(unittest.TestCase):
         self.assertIn("function Get-ProfessionalWimIndex", build)
         self.assertIn("Get-ProfessionalWimIndex $original ([bool]$normalized)", build)
         self.assertIn("('/Index:'+$index)", build)
-        self.assertIn("Expected exactly one Windows 7 PROFESSIONAL image", build)
+        self.assertIn("Expected exactly one Windows 7 PROFESSIONAL SP1 x64 Client image by metadata", build)
+        helper = build.split("function Get-ProfessionalWimIndex(", 1)[1].split("function Export-Win7NativeTools(", 1)[0]
+        self.assertNotIn("Name[", helper)
+        self.assertIn("ServicePack Level", helper)
+        self.assertIn("Installation[", helper)
         self.assertIn("DISM returned an unexpected Professional image index", build)
         self.assertIn("!$sourceMountAttempted -and (Test-Path -LiteralPath $normalized", build)
 

@@ -192,31 +192,31 @@ function Convert-SplitInstallWim($first,$destination){
     Write-Host 'PASS: SWM exported to standalone Windows 7 Professional install.wim.'
 }
 function Get-ProfessionalWimIndex($file,[bool]$singleImage){
+    # Display names can be localized even with DISM /English.
     if($singleImage){
-        # Convert-SplitInstallWim already validates that the export has exactly one image.
-        $index=1
+        $indices=@(1)
     }else{
         $listing=Invoke-Native $dism @('/English','/Get-WimInfo',('/WimFile:'+$file)) 'original-win7-list'
-        $found=@()
-        $current=0
-        foreach($line in ($listing -split '\r?\n')){
-            if($line -match '^[ \t]*Index[ \t]*:[ \t]*(\d+)[ \t]*$'){
-                $current=[int]$Matches[1]
-            }elseif($line -match '^[ \t]*Name[ \t]*:[ \t]*Windows 7 PROFESSIONAL[ \t]*$' -and $current -gt 0){
-                $found+=,$current
-            }
-        }
-        if($found.Count -ne 1){throw 'Expected exactly one Windows 7 PROFESSIONAL image in the source WIM.'}
-        $index=$found[0]
+        $indices=@([regex]::Matches($listing,'(?im)^[ \t]*Index[ \t]*:[ \t]*(\d+)[ \t]*\r?$') | ForEach-Object {[int]$_.Groups[1].Value})
+        if(!$indices.Count -or @($indices | Sort-Object -Unique).Count -ne $indices.Count -or @($indices | Where-Object {$_ -lt 1}).Count){throw 'Invalid WIM index listing.'}
     }
-    $info=Invoke-Native $dism @('/English','/Get-WimInfo',('/WimFile:'+$file),('/Index:'+$index)) 'original-win7-info'
-    if($info -notmatch '(?im)^[ \t]*Name[ \t]*:[ \t]*Windows 7 PROFESSIONAL[ \t]*\r?$' -or
-       $info -notmatch '(?im)^[ \t]*Version[ \t]*:[ \t]*6\.1\.7601[ \t]*\r?$' -or
-       $info -notmatch '(?im)^[ \t]*Architecture[ \t]*:[ \t]*x64[ \t]*\r?$' -or
-       $info -notmatch '(?im)^[ \t]*Edition[ \t]*:[ \t]*Professional[ \t]*\r?$'){throw 'The selected ISO does not contain Windows 7 PROFESSIONAL SP1 x64 with the required image name.'}
-    $match=[regex]::Match($info,'(?im)^[ \t]*Index[ \t]*:[ \t]*(\d+)[ \t]*\r?$')
-    if(!$match.Success -or [int]$match.Groups[1].Value -ne $index){throw 'DISM returned an unexpected Professional image index.'}
-    return [int]$index
+    $found=@()
+    foreach($index in $indices){
+        $logName='original-win7-info'
+        if(!$singleImage){$logName+='-'+$index}
+        $info=Invoke-Native $dism @('/English','/Get-WimInfo',('/WimFile:'+$file),('/Index:'+$index)) $logName
+        $match=[regex]::Match($info,'(?im)^[ \t]*Index[ \t]*:[ \t]*(\d+)[ \t]*\r?$')
+        if(!$match.Success -or [int]$match.Groups[1].Value -ne $index){throw 'DISM returned an unexpected Professional image index.'}
+        if($info -match '(?im)^[ \t]*Version[ \t]*:[ \t]*6\.1\.7601[ \t]*\r?$' -and
+           $info -match '(?im)^[ \t]*Architecture[ \t]*:[ \t]*x64[ \t]*\r?$' -and
+           $info -match '(?im)^[ \t]*Edition[ \t]*:[ \t]*Professional[ \t]*\r?$' -and
+           $info -match '(?im)^[ \t]*ServicePack Level[ \t]*:[ \t]*1[ \t]*\r?$' -and
+           $info -match '(?im)^[ \t]*Installation[ \t]*:[ \t]*Client[ \t]*\r?$'){
+            $found+=,$index
+        }
+    }
+    if($found.Count -ne 1){throw 'Expected exactly one Windows 7 PROFESSIONAL SP1 x64 Client image by metadata, independent of display name.'}
+    return [int]$found[0]
 }
 function Export-Win7NativeTools($iso,$destination){
     Require-File $iso

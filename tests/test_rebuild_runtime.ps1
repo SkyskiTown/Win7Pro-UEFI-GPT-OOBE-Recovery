@@ -116,8 +116,9 @@ try{
             $script:listingCalls++
             return $script:mockListing
         }
-        if($name -eq 'original-win7-info'){
+        if($name -match '^original-win7-info(?:-(\d+))?$'){
             $script:infoArguments=@($arguments)
+            if($Matches[1]){return $script:mockInfoByIndex[[int]$Matches[1]]}
             return $script:mockInfo
         }
         return $script:fakeNative
@@ -129,31 +130,37 @@ try{
     Check 'PE 3.0 rejected' {$script:fakeNative=$valid.Replace('7601','7600');Must-Throw {Inspect-PE $wim 'mock'} 'Not Windows PE'}
     Check 'PE x86 rejected' {$script:fakeNative=$valid.Replace('x64','x86');Must-Throw {Inspect-PE $wim 'mock'} 'Not Windows PE'}
     Check 'non-PE rejected' {$script:fakeNative=$valid.Replace('WindowsPE','Client');Must-Throw {Inspect-PE $wim 'mock'} 'Not Windows PE'}
-    # Reproduce the exported SWM single-index case; no DISM name lookup.
+    # Reproduce the real zh-CN DISM metadata without relying on source-file encoding.
     $script:listingCalls=0
-    $script:mockInfo=@('Index : 1','Name : Windows 7 PROFESSIONAL','Version : 6.1.7601','Architecture : x64','Edition : Professional') -join [Environment]::NewLine
+    $cnName='Windows 7 '+[char]0x4E13+[char]0x4E1A+[char]0x7248
+    $script:mockInfo=@('Index : 1',('Name : '+$cnName),'Version : 6.1.7601','Architecture : x64','Edition : Professional','ServicePack Build : 28116','ServicePack Level : 1','Installation : Client') -join [Environment]::NewLine
     $validInfo=$script:mockInfo
-    Check 'exported WIM queried by numeric index 1 only' {
+    Check 'exported Chinese WIM queried by numeric index 1 only' {
         Must ((Get-ProfessionalWimIndex $wim $true) -eq 1) 'Wrong index'
         Must ($script:listingCalls -eq 0) 'Unexpected enumeration'
         Must ($script:infoArguments -contains '/Index:1') 'Numeric selector missing'
         Must (!($script:infoArguments -match '^/Name:')) 'Name selector used'
     }
-    Check 'ordinary WIM selects exact Professional index' {
-        $script:mockListing=@('Index : 1','Name : Windows 7 HOMEPREMIUM','Index : 3','Name : Windows 7 PROFESSIONAL') -join [Environment]::NewLine
-        $script:mockInfo=$validInfo.Replace('Index : 1','Index : 3')
+    Check 'English display name accepted too' {
+        $script:mockInfo=$validInfo.Replace($cnName,'Windows 7 PROFESSIONAL')
+        Must ((Get-ProfessionalWimIndex $wim $true) -eq 1) 'Wrong index'
+    }
+    Check 'ordinary WIM selects Professional by metadata not localized names' {
+        $script:mockListing=@('Index : 1','Name : Other','Index : 3',('Name : '+$cnName)) -join [Environment]::NewLine
+        $script:mockInfoByIndex=@{1=$validInfo.Replace('Edition : Professional','Edition : HomePremium');3=$validInfo.Replace('Index : 1','Index : 3')}
         Must ((Get-ProfessionalWimIndex $wim $false) -eq 3) 'Wrong Professional index'
         Must ($script:infoArguments -contains '/Index:3') 'Wrong selector'
     }
     Check 'ambiguous Professional indexes rejected' {
-        $script:mockListing=@('Index : 1','Name : Windows 7 PROFESSIONAL','Index : 2','Name : Windows 7 PROFESSIONAL') -join [Environment]::NewLine
+        $script:mockListing=@('Index : 1','Name : First','Index : 2','Name : Second') -join [Environment]::NewLine
+        $script:mockInfoByIndex=@{1=$validInfo;2=$validInfo.Replace('Index : 1','Index : 2')}
         Must-Throw {Get-ProfessionalWimIndex $wim $false} 'exactly one'
     }
-    Check 'wrong edition and architecture rejected' {
-        $script:mockInfo=$validInfo.Replace('Professional','Ultimate')
-        Must-Throw {Get-ProfessionalWimIndex $wim $true} 'required image name'
-        $script:mockInfo=$validInfo.Replace('x64','x86')
-        Must-Throw {Get-ProfessionalWimIndex $wim $true} 'required image name'
+    Check 'wrong edition architecture service pack and installation rejected' {
+        foreach($pair in @(@('Edition : Professional','Edition : Ultimate'),@('x64','x86'),@('6.1.7601','6.1.7600'),@('ServicePack Level : 1','ServicePack Level : 0'),@('Installation : Client','Installation : WindowsPE'))){
+            $script:mockInfo=$validInfo.Replace($pair[0],$pair[1])
+            Must-Throw {Get-ProfessionalWimIndex $wim $true} 'exactly one'
+        }
     }
     Check 'unexpected returned index rejected' {
         $script:mockInfo=$validInfo.Replace('Index : 1','Index : 2')
