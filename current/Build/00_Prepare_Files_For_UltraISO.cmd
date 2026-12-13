@@ -30,10 +30,6 @@ if not exist "%PAYLOAD%\PrepareFactoryDisk.cmd" goto ERROR_INPUT
 if not exist "%PAYLOAD%\FactoryCapture.cmd" goto ERROR_INPUT
 if not exist "%PAYLOAD%\startnet.cmd" goto ERROR_INPUT
 if not exist "%PAYLOAD%\ContinueAfterDrivers.ps1" goto ERROR_INPUT
-if "%TH67_FULL_DRIVERS%"=="1" (
- powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%PAYLOAD%\Install_TH67_Drivers.ps1" -ValidateOnly -PackPath C:\TH67DriverPack
- if errorlevel 1 goto ERROR_INPUT
-)
 if exist "%STAGE%" (
  echo ERROR: stage directory already exists: %STAGE%
  echo Rename/delete it only after checking contents; rerun.
@@ -70,14 +66,9 @@ copy /Y "%PAYLOAD%\PrepareFactoryDisk.cmd" "%STAGE%\PrepareFactoryDisk.cmd" >nul
 if errorlevel 1 goto ERROR_COPY
 set "OEM=%STAGE%\sources\$OEM$\$1\FactoryAutomation"
 if not exist "%OEM%" mkdir "%OEM%"
-for %%F in (AuditStart.cmd AuditInitialize.ps1 Continue_After_Drivers.cmd ContinueAfterDrivers.ps1 OOBE_Unattend.xml Install_TH67_Drivers.ps1) do (
+for %%F in (AuditStart.cmd AuditInitialize.ps1 Continue_After_Drivers.cmd ContinueAfterDrivers.ps1 OOBE_Unattend.xml) do (
  copy /Y "%PAYLOAD%\%%F" "%OEM%\%%F" >nul
  if errorlevel 1 goto ERROR_COPY
-)
-if "%TH67_FULL_DRIVERS%"=="1" (
- robocopy "C:\TH67DriverPack" "%STAGE%\TH67Drivers" /E /R:1 /W:1 /XJ
- if errorlevel 8 goto ERROR_COPY
- >"%OEM%\TH67FullDrivers.required" echo TH67_FULL_DRIVER_PROFILE
 )
 copy /Y "%PEWORK%\CapturePE.wim" "%OEM%\CapturePE.wim" >nul
 if errorlevel 1 goto ERROR_COPY

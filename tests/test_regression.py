@@ -310,31 +310,21 @@ class Documentation(unittest.TestCase):
         self.assertTrue((ROOT / "SHA256SUMS.txt").is_file())
 
 
-class TH67FullDriverProfile(unittest.TestCase):
-    def test_profile_is_explicit_and_guarded(self):
-        launcher = source(B / "04_Build_TH67_Full_Drivers.cmd")
-        build = source(B / "00_Prepare_Files_For_UltraISO.cmd")
-        runner = source(P / "Install_TH67_Drivers.ps1")
-        start = source(P / "AuditStart.cmd")
-        cont = source(P / "ContinueAfterDrivers.ps1")
-        self.assertIn("TH67_FULL_DRIVERS=1", launcher)
-        self.assertIn("-ValidateOnly", build)
-        self.assertIn("TH67FullDrivers.required", start)
-        self.assertIn("all-drivers.done", cont)
-        self.assertLess(cont.index("all-drivers.done"), cont.index("Sysprep.exe"))
-        self.assertIn("exit 2", runner)
-        self.assertIn("reboot.pending", runner)
-        self.assertIn("Installer SHA256 mismatch", runner)
-        self.assertNotIn("shutdown.exe", runner)
+class ManualDriversOnly(unittest.TestCase):
+    def test_no_auto_driver_entry_or_installer(self):
+        self.assertFalse((B / "04_Build_TH67_Full_Drivers.cmd").exists())
+        self.assertFalse((P / "Install_TH67_Drivers.ps1").exists())
+        self.assertFalse((ROOT / "current" / "Drivers" / "TH67").exists())
+        for path in (B / "00_Prepare_Files_For_UltraISO.cmd",
+                     B / "03_Rebuild_And_Verify_Win7_Deployment.cmd",
+                     P / "AuditStart.cmd", P / "ContinueAfterDrivers.ps1"):
+            body = source(path)
+            for token in ("TH67_FULL_DRIVERS", "TH67FullDrivers.required",
+                          "Install_TH67_Drivers.ps1", "all-drivers.done"):
+                self.assertNotIn(token, body)
         self.assertEqual(ET.parse(P / "Autounattend.xml").getroot().findtext("w:settings[@pass='auditUser']//w:RunSynchronousCommand/w:WillReboot", namespaces=NS), "OnRequest")
 
-    def test_template_is_not_approved_and_aik_is_zh_cn(self):
-        import csv
-        template = ROOT / "current" / "Drivers" / "TH67" / "DriverManifest.template.csv"
-        with template.open(encoding="utf-8") as f:
-            rows = list(csv.DictReader(f))
-        self.assertEqual(len(rows), 8)
-        self.assertTrue(all(r["Reviewed"] == "NO" and not r["SHA256"] for r in rows))
+    def test_aik_is_zh_cn(self):
         for name in ("README_ZH.txt", "README_EN.txt"):
             readme = source(ROOT / "current" / "Docs" / name)
             self.assertIn("KB3AIK_CN.iso", readme)

@@ -9,7 +9,7 @@ if($PSVersionTable.PSVersion.Major -ne 2){
 Write-Host ('PowerShell engine: '+$PSVersionTable.PSVersion+'; CLR: '+[Environment]::Version)
 if([Environment]::Version.Major -ne 2){throw 'Expected .NET CLR 2.0/3.5 runtime for Windows 7 baseline.'}
 $root=Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-$files=@('current\Payload\AuditInitialize.ps1','current\Payload\ContinueAfterDrivers.ps1','current\Payload\Install_TH67_Drivers.ps1')
+$files=@('current\Payload\AuditInitialize.ps1','current\Payload\ContinueAfterDrivers.ps1')
 $all=@()
 foreach($name in $files){
     $text=[IO.File]::ReadAllText((Join-Path $root $name))
@@ -34,7 +34,7 @@ $requirements=@(
  'Get-Content:LiteralPath','Add-Content:LiteralPath,Encoding','Set-Content:LiteralPath,Encoding',
  'Get-Item:LiteralPath,Force','Get-ChildItem:LiteralPath,Force,Recurse','Test-Path:LiteralPath,PathType',
  'Remove-Item:LiteralPath,Recurse,Force','Set-Location:LiteralPath','Start-Process:FilePath,ArgumentList,Wait,PassThru,RedirectStandardOutput,WorkingDirectory',
- 'ConvertFrom-Csv:InputObject','Export-Csv:NoTypeInformation,Encoding','Get-WmiObject:Filter',
+ 'Get-WmiObject:Filter',
  'Out-File:Encoding','Copy-Item:Force','New-Item:ItemType,Force'
 )
 $missing=@()
@@ -81,14 +81,6 @@ try{
         if(!$failed){throw 'Wrong native recovery partition accepted'}
         Write-Host ('PASS: legacy recovery validator '+$files[$j])
     }
-    . (Load-Function $all[2] 'Hash-File')
-    if((Hash-File $a) -ne 'BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD'){throw 'Driver hash helper failed'}
-    Write-Host 'PASS: legacy driver hash helper'
-    $csv=Join-Path $fixture 'driver[fixture].csv'
-    [IO.File]::WriteAllText($csv,('Id,Arguments'+[Environment]::NewLine+'test,"/s /v"'),[Text.Encoding]::UTF8)
-    $rows=@(ConvertFrom-Csv -InputObject ([IO.File]::ReadAllText($csv)))
-    if($rows.Count -ne 1 -or $rows[0].Id -ne 'test' -or $rows[0].Arguments -ne '/s /v'){throw 'Legacy CSV literal filename read failed'}
-    Write-Host 'PASS: legacy CSV literal filename and quoted field'
 }finally{Remove-Item -LiteralPath $fixture -Recurse -Force}
 Write-Host 'PASS: PowerShell 2.0 syntax, cmdlet metadata and selected production helpers. NOT a full Windows 7 installation test.'
 Write-Output 'WIN7_PS2_CHECKS_COMPLETE'

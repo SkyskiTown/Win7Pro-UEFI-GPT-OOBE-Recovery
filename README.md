@@ -113,9 +113,9 @@ dism /Get-WimInfo /WimFile:"C:\Program Files\Windows AIK\Tools\PETools\amd64\win
 
 ### 4.2 生成待合并文件
 
-本次使用通用手动驱动模式。将 PR #5 的待验收版本解压至 `C:\Win7Deployment`，使 `current` 与 `tests` 直接位于该目录下。正式合并前，main 不代表该待验收版本。
+本次使用通用手动驱动模式。将 main 分支完整压缩包解压至 `C:\Win7Deployment`，使 `current` 与 `tests` 直接位于该目录下。
 
-在 Win7 SP1 x64 制作电脑上，先运行下文的原生 AIK 验收脚本，再运行 03 一键重建脚本。**不要单独运行 00/01，也不要运行可选自动驱动模式 04。** 03 会自动调用 00 和 01；验证失败则不制作 ISO。
+在 Win7 SP1 x64 制作电脑上，先运行下文的原生 AIK 验收脚本，再运行 03 一键重建脚本。**只需运行 03，无需单独运行 00/01。** 03 会自动调用 00 和 01；验证失败则不制作 ISO。
 
 ### 一键清理、重新生成及验证（2026-12-07 实测）
 
@@ -189,9 +189,9 @@ C:\FactoryAutomation\Logs
 
 如果初始化失败，应检查 `audit-console.txt` 和相关日志，**不要反复执行分区操作**；审核脚本不会收缩 C 盘或新建分区；若布局不符则停止。安装阶段的错误请检查 WinPE 的 `X:\FactoryDisk.log`，不要盲目重新启动清盘。
 
-### 5.3 安装驱动：通用手动模式或 TH67+ 专用自动模式
+### 5.3 安装驱动：全部手动安装
 
-本次 TH67+ PCB Ver. 6.1 / Win7 SP1 x64 使用通用手动驱动流程，执行 `current\Build\03_Rebuild_And_Verify_Win7_Deployment.cmd`。不要执行 04；原有可选自动驱动配置保留，不用于本次部署。
+审核模式下全部驱动由用户手动安装。项目不提供自动驱动安装脚本或驱动包，不注入第三方驱动，也不自动运行驱动安装程序。
 
 进入审计模式后，安装主板芯片组、存储控制器、网卡、声卡、显卡等必要驱动。需要重启时先完成重启，确保设备管理器无待处理的必要驱动问题。
 
@@ -295,4 +295,4 @@ powershell.exe -Version 2 -NoProfile -ExecutionPolicy Bypass -File C:\Win7Deploy
 
 ### 当前回归基线与后续验收
 
-[2026-12-13 实际 CI 测试记录](docs/REGRESSION_REPORT_2026-12-13.md)（提交 `be47f5e`，不是原生 Win7 实机结果）。[验收清单](docs/TEST_CHECKLIST.md) 区分已通过的 CI 与未执行的实机验证。待验收版本：[PR #5](https://github.com/SkyskiTown/Win7Pro-UEFI-GPT-OOBE-Recovery/pull/5)。
+[2026-12-13 实际 CI 测试记录](docs/REGRESSION_REPORT_2026-12-13.md)（提交 `be47f5e`，不是原生 Win7 实机结果）。[验收清单](docs/TEST_CHECKLIST.md) 区分已通过的 CI 与未执行的实机验证。历史兼容性合并记录：[PR #5](https://github.com/SkyskiTown/Win7Pro-UEFI-GPT-OOBE-Recovery/pull/5)。

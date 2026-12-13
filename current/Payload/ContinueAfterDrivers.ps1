@@ -2,7 +2,6 @@
 function Fail($s){Write-Host ('FAILED: '+$s); throw $s}
 $root='C:\FactoryAutomation';$log=$root+'\Logs'
 if(!(Test-Path ($log+'\audit.ready'))){Fail 'Audit preparation incomplete. No Sysprep started.'}
-if((Test-Path ($root+'\TH67FullDrivers.required')) -and !(Test-Path ($log+'\TH67Drivers\all-drivers.done'))){Fail 'TH67 full driver deployment incomplete; no Sysprep started.'}
 if(!(Test-Path 'R:\FACTORYREC.marker')){Fail 'Recovery marker missing.'}
 if(!(Test-Path 'R:\FactoryTools\CapturePE.wim')){Fail 'CapturePE.wim missing.'}
 if(!(Test-Path 'R:\FactoryTools\boot.sdi')){Fail 'Capture boot.sdi missing.'}

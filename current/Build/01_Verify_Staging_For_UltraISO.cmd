@@ -17,17 +17,14 @@ if not exist "%STAGE%\sources\$OEM$\$1\FactoryAutomation\CapturePE.wim" goto FAI
 if not exist "%STAGE%\sources\$OEM$\$1\FactoryAutomation\boot.sdi" goto FAIL
 if not exist "%STAGE%\sources\$OEM$\$1\FactoryAutomation\AuditInitialize.ps1" goto FAIL
 if not exist "%STAGE%\sources\$OEM$\$1\FactoryAutomation\ContinueAfterDrivers.ps1" goto FAIL
-for %%F in (CapturePE.wim boot.sdi AuditInitialize.ps1 ContinueAfterDrivers.ps1 AuditStart.cmd Continue_After_Drivers.cmd OOBE_Unattend.xml Install_TH67_Drivers.ps1) do (
+for %%F in (CapturePE.wim boot.sdi AuditInitialize.ps1 ContinueAfterDrivers.ps1 AuditStart.cmd Continue_After_Drivers.cmd OOBE_Unattend.xml) do (
  if not exist "%STAGE%\sources\$OEM$\$1\FactoryAutomation\%%F" goto FAIL
  for %%G in ("%STAGE%\sources\$OEM$\$1\FactoryAutomation\%%F") do if %%~zG EQU 0 goto FAIL
 )
-set "OEM=%STAGE%\sources\$OEM$\$1\FactoryAutomation"
-if "%TH67_FULL_DRIVERS%"=="1" if not exist "%OEM%\TH67FullDrivers.required" goto FAIL
-if exist "%OEM%\TH67FullDrivers.required" (
- if not exist "%OEM%\Install_TH67_Drivers.ps1" goto FAIL
- powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%OEM%\Install_TH67_Drivers.ps1" -ValidateOnly -PackPath "%STAGE%\TH67Drivers"
- if errorlevel 1 goto FAIL
-)
+REM Reject obsolete automatic-driver payload from older builds.
+if exist "%STAGE%\TH67Drivers" goto FAIL
+if exist "%STAGE%\sources\$OEM$\$1\FactoryAutomation\TH67FullDrivers.required" goto FAIL
+if exist "%STAGE%\sources\$OEM$\$1\FactoryAutomation\Install_TH67_Drivers.ps1" goto FAIL
 echo PASS: Staging files are present.
 echo This does NOT verify the Windows 7 source WIM, DVD size or UEFI optical boot catalog.
 echo Open the original Windows 7 ISO in UltraISO and MERGE these files.

@@ -18,7 +18,7 @@ SCRIPT = ROOT / "current" / "Build" / "01_Verify_Staging_For_UltraISO.cmd"
 STAGE = pathlib.Path(r"C:\Win7UltraISO_Additions")
 OEM = STAGE / "sources" / "$OEM$" / "$1" / "FactoryAutomation"
 CORE = ["CapturePE.wim", "boot.sdi", "AuditInitialize.ps1", "ContinueAfterDrivers.ps1",
-        "AuditStart.cmd", "Continue_After_Drivers.cmd", "OOBE_Unattend.xml", "Install_TH67_Drivers.ps1"]
+        "AuditStart.cmd", "Continue_After_Drivers.cmd", "OOBE_Unattend.xml"]
 
 
 def make_fixture(entry="StartCD.exe"):
@@ -87,6 +87,15 @@ class StagingBatch(unittest.TestCase):
             with self.subTest(filename=filename):
                 make_fixture()
                 (OEM / filename).unlink()
+                self.assertNotEqual(run_verifier()[0], 0)
+                shutil.rmtree(STAGE)
+
+    def test_legacy_auto_driver_payload_rejected(self):
+        for path in (STAGE / "TH67Drivers", OEM / "TH67FullDrivers.required",
+                     OEM / "Install_TH67_Drivers.ps1"):
+            with self.subTest(path=path):
+                make_fixture()
+                path.write_bytes(b"obsolete fixture")
                 self.assertNotEqual(run_verifier()[0], 0)
                 shutil.rmtree(STAGE)
 
