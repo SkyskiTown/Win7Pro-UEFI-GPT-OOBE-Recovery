@@ -44,3 +44,21 @@ jobs:
       - name: Execute capture batch on disposable files with native-tool doubles
         shell: pwsh
         run: python tests/test_capture_runtime.py
+
+      - name: Probe genuine PowerShell 2.0 and run legacy compatibility checks if available
+        shell: powershell
+        run: |
+          $exe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+          $probe = & $exe -Version 2 -NoProfile -Command '$PSVersionTable.PSVersion.Major' 2>&1
+          $probeRc = $LASTEXITCODE
+          $probe | Out-Host
+          if ($probeRc -ne 0 -or (($probe | Out-String).Trim() -ne '2')) {
+              Write-Host '::warning::PowerShell 2.0 not available on hosted runner. Legacy-engine checks NOT EXECUTED. Do not treat this as Win7 compatibility.'
+              Get-WindowsFeature PowerShell-v2,NET-Framework-Core -ErrorAction SilentlyContinue | Format-Table Name,InstallState
+              Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value 'PowerShell 2.0: NOT VERIFIED (hosted runner unavailable). Run tests/test_ps2_compat.ps1 on a Windows 7 SP1 VM.'
+              exit 0
+          }
+          & $exe -Version 2 -NoProfile -ExecutionPolicy Bypass -File .\tests\test_ps2_compat.ps1
+          $rc = $LASTEXITCODE
+          if ($rc -ne 0) { exit $rc }
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value 'PowerShell 2.0: actual engine syntax, cmdlet and selected helper checks passed; not a full Win7 test.'

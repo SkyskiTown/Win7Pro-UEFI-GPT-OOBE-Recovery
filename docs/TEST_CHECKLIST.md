@@ -32,3 +32,5 @@
 - [ ] 原安装 Windows 分区的 CapturePE.wim/boot.sdi 临时副本已清除
 
 - [ ] 完整捕获 CMD 的临时文件模拟测试：成功流程、各阶段失败不错误重启；实际 Win7 命令及捕获仍待旧版环境验收。
+
+- [ ] 用真正的 PowerShell 2.0 执行只读检查：powershell.exe -Version 2 -NoProfile -ExecutionPolicy Bypass -File tests\test_ps2_compat.ps1。若 hosted runner 不具备 2.0，明确记为未执行；在 Win7 SP1 VM 补测。该检查不操作真实磁盘、BCD 或 Sysprep。
