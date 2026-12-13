@@ -32,9 +32,10 @@
 | 启动 | UEFI + GPT；确认以 UEFI 光驱启动项进入安装程序 |
 | 安装介质 | 一张容量足够的 **DVD DL**，由 UltraISO 编辑和刻录 |
 | 磁盘 | 目标电脑只有一块内部系统硬盘，安装目标为 **Disk 0** |
-| 部署工具 | **简体中文版 Windows 7 AIK 完整版 + 简体中文版 Windows 7 SP1 AIK 补充包**，在 Windows 7 SP1 x64 制作电脑上安装，使用 WinPE 3.1 |
+| 部署工具 | **简体中文版 Windows 7 AIK 完整版 + 简体中文版 Windows 7 SP1 AIK 补充包**，在 Windows 11 x64 制作电脑上安装，使用 WinPE 3.1 |
 | AIK 光盘文件 | 提取为真实文件目录，放入合并光盘的 `AIK\` 文件夹 |
-| 制作电脑 | **Windows 7 SP1 x64 客户端（实体机或虚拟机）**；不支持使用 Windows 11 或 Windows Server 执行 03 |
+| 制作电脑 | **Windows 11 x64**；使用系统自带 Windows PowerShell 5.1，无需安装 PowerShell 2.0 |
+| 部署目标机 | Windows 7 Professional SP1 x64，UEFI/GPT，审核模式手动安装全部驱动 |
 | Recovery | 计划保留 **32 GiB**；空间不足会导致镜像捕获停止 |
 | 磁盘扇区 | 方案针对 512n / 512e；不将原生 4Kn 硬盘视为已支持 |
 | 恢复保障 | 事先做好外部完整磁盘备份，不以隐藏 Recovery 替代备份 |
@@ -60,7 +61,7 @@ Windows 7 SP1 自带基于 WinPE 3.1 的 `Winre.wim`。本项目要求先安装 
 
 本项目要求两份 ISO 均为简体中文（zh-CN），不得混用英文版。DISM `/English` 仅用于解析输出，不改变映像语言。
 
-使用 Windows 7 SP1 x64 制作电脑，准备原版 Windows 7 Professional SP1 x64 安装 ISO（保留其启动信息）、UltraISO，以及以下两个简体中文 ISO：
+使用 Windows 11 x64 制作电脑，准备原版 Windows 7 Professional SP1 x64 安装 ISO（保留其启动信息）、UltraISO，以及以下两个简体中文 ISO：
 
 | 下载项目 | 文件名 | 微软官方下载 |
 | --- | --- | --- |
@@ -115,7 +116,7 @@ dism /Get-WimInfo /WimFile:"C:\Program Files\Windows AIK\Tools\PETools\amd64\win
 
 将 main 分支完整压缩包解压到任意目录，保留原有目录结构，无需重命名或移动到固定路径。
 
-在 Win7 SP1 x64 制作电脑上，**只需双击 `current\Build\03_Rebuild_And_Verify_Win7_Deployment.cmd`**。03 自动进行原生 AIK 检查、清理旧生成文件、调用 00/01 并验证；无需单独执行任何测试脚本。
+在 Windows 11 x64 制作电脑上，**只需双击 `current\Build\03_Rebuild_And_Verify_Win7_Deployment.cmd`**。03 自动进行原生 AIK 检查、清理旧生成文件、调用 00/01 并验证；无需单独执行任何测试脚本。
 
 ### 一键清理、重新生成及验证
 
@@ -123,7 +124,7 @@ dism /Get-WimInfo /WimFile:"C:\Program Files\Windows AIK\Tools\PETools\amd64\win
 
 **注意：** 脚本会删除 `C:\Win7UltraISO_Additions`、`C:\Win7FactoryPEBuild`、`C:\Win7CapturePE_Backups` 三个生成目录；不要将个人文件存入这些目录。源 AIK、项目源码和原版 ISO 不属于清理范围。若存在已挂载 WIM，脚本会在清理前停止。
 
-历史记录：2026-12-07 曾在 Windows 11 23H2 对旧版构建脚本进行测试；该记录不属于当前部署版本的原生验收，也不表示 Windows 11 是受支持的制作主机。当前 03 在清理前强制检查 Windows 7 SP1 x64 客户端和原生 x64 PowerShell。
+历史记录：2026-12-07 在 Windows 11 23H2 对旧版构建脚本进行过实际构建测试。当前版本继续以 Windows 11 x64 为制作主机，目标系统为 Windows 7 Professional SP1 x64。原版 AIK 是否在当前制作主机正常工作，以 03 自动运行的原生工具检查为准；历史测试不代表当前版本已经完整通过。
 
 看到 `PASS: CLEAN REBUILD AND FILE VERIFICATION COMPLETE.` 后，先用原版 Windows SIM 验证两个应答文件，再继续下方 UltraISO 合并步骤。
 
@@ -285,7 +286,7 @@ reagentc /info
 
 ### 原生 AIK 检查（已集成到 03）
 
-03 在清理旧生成目录前自动使用真实 PowerShell 2.0 调用 `tests/test_native_aik_win7.ps1`，验证 Win7 原版 ImageX 捕获/应用、生产排除规则及 SHA-256。失败时停止，不删除旧生成目录。详细结果写入 `C:\Win7Rebuild_Logs` 下本次日志目录的 `native-aik.txt`。无需手动执行该测试。GitHub CI 不代替 Win7 原生运行。
+03 在清理旧生成目录前自动使用 Windows 11 自带的 Windows PowerShell 5.1 调用 `tests/test_native_aik.ps1`，验证 Win7 原版 ImageX 捕获/应用、生产排除规则及 SHA-256。失败时停止，不删除旧生成目录。详细结果写入 `C:\Win7Rebuild_Logs` 下本次日志目录的 `native-aik.txt`。无需手动执行该测试。GitHub CI 不代替 Windows 11 上真实 AIK 工具运行或 Windows 7 目标机验收。目标机脚本仍以 PowerShell 2.0 为兼容基线。
 
 ### 当前回归基线与后续验收
 

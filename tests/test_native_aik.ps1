@@ -1,4 +1,4 @@
-# Native Windows 7 SP1 x64 / AIK validation. Requires a genuine Win7 client.
+# Verify Windows 7 AIK tools on the Windows 11 x64 preparation host, not on the deployment target.
 # Only captures and applies a small temporary directory; does not install,
 # mount a system WIM, edit BCD, register REAgentC, partition or format a disk.
 $ErrorActionPreference='Stop'
@@ -26,9 +26,15 @@ function Hash-File([string]$path){
     try{return [BitConverter]::ToString($sha.ComputeHash($stream))}finally{$stream.Dispose();$sha.Clear()}
 }
 try{
-    if($PSVersionTable.PSVersion.Major -ne 2 -or [Environment]::Version.Major -ne 2){throw 'Run with genuine PowerShell 2.0 and CLR 2.0.'}
+function Assert-PreparationHost($os,[int]$pointerSize,[string]$architecture){
+    $version=[version]$os.Version
+    if($version.Major -ne 10 -or $version.Build -lt 22000 -or $os.ProductType -ne 1 -or $os.OSArchitecture -notmatch '64' -or $pointerSize -ne 8 -or $architecture -ne 'AMD64'){
+        throw 'Preparation requires Windows 11 x64 client with native AMD64 PowerShell. The deployment target is Windows 7 SP1 x64.'
+    }
+}
     $os=Get-WmiObject Win32_OperatingSystem
-    if($os.Version -ne '6.1.7601' -or $os.ProductType -ne 1 -or $os.OSArchitecture -notmatch '64' -or [IntPtr]::Size -ne 8){throw 'Requires Windows 7 SP1 x64 client and native x64 PowerShell.'}
+    Assert-PreparationHost $os ([IntPtr]::Size) $env:PROCESSOR_ARCHITECTURE
+    if($PSVersionTable.PSVersion.Major -ne 5 -or $PSVersionTable.PSVersion.Minor -lt 1){throw 'Run with the Windows 11 built-in Windows PowerShell 5.1.'}
     $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
     $principal=New-Object Security.Principal.WindowsPrincipal($identity)
     if(!$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){throw 'Run from elevated PowerShell.'}

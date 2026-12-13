@@ -9,8 +9,8 @@ Windows 7 提供 WinRE（Winre.wim）。Windows AIK 完整版提供 ImageX 等�
 使用 UltraISO 打开原版 Windows 7 ISO，手动合并准备好的文件目录，不使用 oscdimg 生成 ISO，也不在 DVD 中嵌套 AIK.iso。
 光盘根目录保留 Windows 7 原始文件、Autounattend.xml、PrepareFactoryDisk.cmd、Win7MergedDisc.tag；AIK 原版文件位于 AIK 目录，额外恢复脚本位于 sources\$OEM$ 中。
 
-二、制作电脑（仅 Windows 7 SP1 x64 客户端；不支持 Win11 或 Windows Server 执行 03）
-1. 在 Windows 7 SP1 x64 制作电脑下载两个简体中文 ISO（必须均为 zh-CN，不混用英文）：
+二、制作电脑（Windows 11 x64；目标机才安装 Windows 7 Professional SP1 x64）
+1. 在 Windows 11 x64 制作电脑下载两个简体中文 ISO（必须均为 zh-CN，不混用英文）：
    AIK 完整版 KB3AIK_CN.iso (1.7 GB): https://www.microsoft.com/zh-cn/download/details.aspx?id=5753
    SP1 补充包 waik_supplement_zh-cn.iso (1.4 GB): https://www.microsoft.com/zh-cn/download/details.aspx?id=5188
    用 UltraISO 把原版 AIK 光盘真实文件全部解压到 C:\Win7AIKSource，运行 StartCD.exe 安装 AIK，保留默认安装路径 C:\Program Files\Windows AIK。StartCD.exe 只是安装入口：如果位于 x64 子目录可保留原位置；如果没有 StartCD.exe，可通过原版 AIK 内的 wAIKAMD64.msi（根目录、x64 或 amd64）安装。制作脚本已兼容这些目录，并完整保留 AIK 原有文件。安装完后仍要检查 ImageX 和 copype.cmd。

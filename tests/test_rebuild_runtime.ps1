@@ -41,11 +41,12 @@ function New-Wim($path,[uint32]$index=1,[uint64]$offset=208,[uint64]$size=16,[ui
 $wim=Join-Path $fixture 'test.wim'
 $junction=Join-Path $fixture 'links\junction'
 try{
-    Check 'Win7 SP1 x64 preparation host accepted' {Assert-PreparationHost ([pscustomobject]@{Version='6.1.7601';ProductType=1;OSArchitecture='64-bit'}) 8}
-    Check 'Win11 preparation host refused' {Must-Throw {Assert-PreparationHost ([pscustomobject]@{Version='10.0.26100';ProductType=1;OSArchitecture='64-bit'}) 8} 'requires Windows 7 SP1 x64'}
-    Check 'Server 2008 R2 refused' {Must-Throw {Assert-PreparationHost ([pscustomobject]@{Version='6.1.7601';ProductType=3;OSArchitecture='64-bit'}) 8} 'requires Windows 7 SP1 x64'}
-    Check 'Win7 RTM refused' {Must-Throw {Assert-PreparationHost ([pscustomobject]@{Version='6.1.7600';ProductType=1;OSArchitecture='64-bit'}) 8} 'requires Windows 7 SP1 x64'}
-    Check 'Win7 x86 and WOW64 PowerShell refused' {Must-Throw {Assert-PreparationHost ([pscustomobject]@{Version='6.1.7601';ProductType=1;OSArchitecture='32-bit'}) 4} 'requires Windows 7 SP1 x64';Must-Throw {Assert-PreparationHost ([pscustomobject]@{Version='6.1.7601';ProductType=1;OSArchitecture='64-bit'}) 4} 'requires Windows 7 SP1 x64'}
+    Check 'Win11 23H2 preparation host accepted' {Assert-PreparationHost ([pscustomobject]@{Version='10.0.22631';ProductType=1;OSArchitecture='64-bit'}) 8 'AMD64'}
+    Check 'Win11 24H2 preparation host accepted' {Assert-PreparationHost ([pscustomobject]@{Version='10.0.26100';ProductType=1;OSArchitecture='64-bit'}) 8 'AMD64'}
+    Check 'Win10 preparation host refused' {Must-Throw {Assert-PreparationHost ([pscustomobject]@{Version='10.0.19045';ProductType=1;OSArchitecture='64-bit'}) 8 'AMD64'} 'requires Windows 11 x64'}
+    Check 'Windows Server preparation host refused' {Must-Throw {Assert-PreparationHost ([pscustomobject]@{Version='10.0.26100';ProductType=3;OSArchitecture='64-bit'}) 8 'AMD64'} 'requires Windows 11 x64'}
+    Check 'Win7 is target, not preparation host' {Must-Throw {Assert-PreparationHost ([pscustomobject]@{Version='6.1.7601';ProductType=1;OSArchitecture='64-bit'}) 8 'AMD64'} 'requires Windows 11 x64'}
+    Check '32-bit and ARM64 PowerShell refused' {Must-Throw {Assert-PreparationHost ([pscustomobject]@{Version='10.0.22631';ProductType=1;OSArchitecture='64-bit'}) 4 'x86'} 'requires Windows 11 x64';Must-Throw {Assert-PreparationHost ([pscustomobject]@{Version='10.0.22631';ProductType=1;OSArchitecture='64-bit'}) 8 'ARM64'} 'requires Windows 11 x64'}
     Check 'valid WIM header' {New-Wim $wim;Must (Read-WimHeader $wim) 'Expected valid'}
     Check 'boot index zero rejected' {New-Wim $wim -index 0;Must (!(Read-WimHeader $wim)) 'Index zero accepted'}
     Check 'index two rejected' {New-Wim $wim -index 2;Must (!(Read-WimHeader $wim)) 'Index two accepted'}

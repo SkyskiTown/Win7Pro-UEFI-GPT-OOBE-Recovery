@@ -26,7 +26,7 @@ if($i -lt 0){throw 'Missing embedded PowerShell'}
 $body=$lines[($i+1)..($lines.Length-1)] -join [Environment]::NewLine
 $null=[ScriptBlock]::Create($body)
 Write-Host 'PASS: PowerShell 2.0 parse embedded rebuild script'
-$nativeSource=[IO.File]::ReadAllText((Join-Path $root 'tests\test_native_aik_win7.ps1'))
+$nativeSource=[IO.File]::ReadAllText((Join-Path $root 'tests\test_native_aik.ps1'))
 $null=[ScriptBlock]::Create($nativeSource)
 Write-Host 'PASS: PowerShell 2.0 parse native AIK fixture test'
 # Check actual cmdlet parameter metadata from this version.
@@ -60,13 +60,13 @@ try{
     foreach($name in @('Assert-PreparationHost','Require-File','Hash-File','Same-File','Assert-NoLinks','Invoke-Native')){
         . (Load-Function $body $name)
     }
+    $win11=New-Object PSObject -Property @{Version='10.0.22631';ProductType=1;OSArchitecture='64-bit'}
+    Assert-PreparationHost $win11 8 'AMD64'
     $win7=New-Object PSObject -Property @{Version='6.1.7601';ProductType=1;OSArchitecture='64-bit'}
-    Assert-PreparationHost $win7 8
-    $win11=New-Object PSObject -Property @{Version='10.0.26100';ProductType=1;OSArchitecture='64-bit'}
     $refused=$false
-    try{Assert-PreparationHost $win11 8}catch{$refused=$_.Exception.Message -match 'requires Windows 7 SP1 x64'}
-    if(!$refused){throw 'Windows 11 preparation host was not rejected'}
-    Write-Host 'PASS: Win7 preparation host gate on genuine PowerShell 2.0'
+    try{Assert-PreparationHost $win7 8 'AMD64'}catch{$refused=$_.Exception.Message -match 'requires Windows 11 x64'}
+    if(!$refused){throw 'Preparation host gate did not separate Win7 target from Win11 host'}
+    Write-Host 'PASS: preparation host predicate on genuine PowerShell 2.0 (synthetic OS data)'
     $a=Join-Path $fixture 'a.txt';$b=Join-Path $fixture 'b.txt'
     [IO.File]::WriteAllText($a,'abc',[Text.Encoding]::ASCII)
     [IO.File]::WriteAllText($b,'abc',[Text.Encoding]::ASCII)
