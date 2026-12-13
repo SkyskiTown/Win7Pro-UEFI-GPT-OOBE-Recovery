@@ -14,9 +14,9 @@ Preparation:
    Adjust the target if AIK is installed elsewhere. After a successful copy, check the base image:
    dism /Get-WimInfo /WimFile:"C:\Program Files\Windows AIK\Tools\PETools\amd64\winpe.wim" /Index:1
    Require version 6.1.7601 (WinPE 3.1); stop if 6.1.7600 or an error appears. The supplement updates the prep PC only; the merged DVD AIK directory still contains the full original AIK disc files. WinPE 3.1 is a project requirement, not a universal Microsoft requirement.
-2. Run Build\00_Prepare_Files_For_UltraISO.cmd as administrator, then Build\01_Verify_Staging_For_UltraISO.cmd. In an elevated CMD, verify the final capture image:
-   dism /Get-WimInfo /WimFile:"C:\Win7UltraISO_Additions\sources\$OEM$\$1\FactoryAutomation\CapturePE.wim" /Index:1
-   Require version 6.1.7601 before proceeding. The legacy build message may still say WinPE 3.0; DISM reports the actual image version. WinPE 3.1 capture and recovery have not been validated end-to-end.
+2. Extract the complete candidate repository to C:\Win7Deployment with current and tests directly under it. In elevated CMD run:
+   powershell.exe -Version 2 -NoProfile -ExecutionPolicy Bypass -File C:\Win7Deployment\tests\test_native_aik_win7.ps1
+   Require WIN7_NATIVE_AIK_FIXTURE_COMPLETE. Then run current\Build\03_Rebuild_And_Verify_Win7_Deployment.cmd, which invokes 00 and 01 automatically. Use manual drivers, not profile 04. Require PASS: CLEAN REBUILD AND FILE VERIFICATION COMPLETE. Validate both Autounattend.xml and OOBE_Unattend.xml in original Windows SIM against the actual Professional SP1 x64 image catalog before proceeding.
 3. Open the ORIGINAL UEFI-bootable Windows 7 Professional SP1 x64 ISO in UltraISO.
 4. MERGE the contents of C:\Win7UltraISO_Additions into the original ISO. Keep its original EFI boot catalog, sources\install.wim, setup.exe and support files.
 5. Verify root Win7MergedDisc.tag, Autounattend.xml, AIK real directory, and sources\$OEM$.
@@ -24,7 +24,7 @@ Preparation:
 7. Validate UEFI optical boot in a test VM. Check ISO capacity and burn with UltraISO to DVD DL.
 
 Automated target flow (single internal Disk 0):
-- UEFI boot automatically ERASES Disk 0 and builds ESP 100 MiB, MSR 128 MiB, Windows remainder.
+- UEFI boot automatically ERASES Disk 0 and builds ESP 100 MiB, MSR 128 MiB, Windows remainder, and a final 32 GiB Recovery partition.
 - Automatically enter Audit Mode. Audit script preflights DVD, WinRE, PE and the four pre-created partitions; maps Recovery without resizing or creating partitions.
 - For this TH67+ deployment use build 03; manually install all drivers in Audit Mode. Run desktop 驱动安装完成后继续.cmd only once when finished.
 - Sysprep /oobe /quit runs, then an isolated BCD WinPE one-time entry is created; machine reboots.
@@ -41,3 +41,5 @@ Safety:
 Native Windows 7 recovery: the Advanced recovery methods / F8 Repair Your Computer reinstall option must use the hidden partition's custom install.wim, without DVD. The PE registers the final WIM with Windows 7 REAgentC /setosimage /path R:\RecoveryImage /target W:\Windows and checks the reported locations before hiding. Native reinstall may leave Windows.old; actual offline registration and recovery remain untested on Windows 7.
 
 After final image registration passes, remove only the two private capture BCD objects from the explicit EFI BCD store, delete temporary FactoryTools and marker, verify and transfer logs to C:\FactoryAutomation\Logs\FinalCapture, then hide Recovery. Native WinRE and install.wim remain. Cleanup failures stop automatic reboot. Hardware validation is still required.
+
+Windows 7 compatibility: Setup Panther firmware evidence and a read-only single-disk preflight precede clean. DiskPart validates four GPT partitions rather than relying on WMI to expose the MSR. ImageX excludes FactoryAutomation. English/Simplified Chinese DiskPart output only. Actual Windows 7/WinPE 3.1 execution remains unverified.

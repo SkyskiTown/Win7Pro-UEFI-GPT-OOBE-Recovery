@@ -36,3 +36,44 @@ jobs:
       - name: Exercise rebuild helpers and cleanup guards with disposable fixtures
         shell: powershell
         run: '& .\tests\test_rebuild_runtime.ps1'
+
+      - name: Exercise Win7 firmware and partition safety gates on fixtures
+        shell: powershell
+        run: '& .\tests\test_win7_compat_runtime.ps1'
+
+      - name: Execute partition preparation on disposable files with DiskPart double
+        shell: pwsh
+        run: python tests/test_prepare_disk_runtime.py
+
+      - name: Execute capture batch on disposable files with native-tool doubles
+        shell: pwsh
+        run: python tests/test_capture_runtime.py
+
+      - name: Probe genuine PowerShell 2.0 and run legacy compatibility checks if available
+        shell: powershell
+        run: |
+          $exe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+          $probe = & $exe -Version 2 -NoProfile -Command '$PSVersionTable.PSVersion.Major' 2>&1
+          $probeRc = $LASTEXITCODE
+          $probe | Out-Host
+          if ($probeRc -ne 0 -or (($probe | Out-String).Trim() -ne '2')) {
+              Write-Host '::warning::PowerShell 2.0 not available on hosted runner. Legacy-engine checks NOT EXECUTED. Do not treat this as Win7 compatibility.'
+              Get-WindowsFeature PowerShell-v2,NET-Framework-Core -ErrorAction SilentlyContinue | Format-Table Name,InstallState
+              Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value 'PowerShell 2.0: NOT VERIFIED (hosted runner unavailable). Run tests/test_ps2_compat.ps1 on a Windows 7 SP1 VM.'
+              exit 0
+          }
+          $legacyOutput = & $exe -Version 2 -NoProfile -ExecutionPolicy Bypass -File .\tests\test_ps2_compat.ps1 2>&1
+          $rc = $LASTEXITCODE
+          $legacyOutput | Out-Host
+          if ($rc -ne 0 -or -not ($legacyOutput -contains 'WIN7_PS2_CHECKS_COMPLETE')) { throw "Legacy checks did not complete successfully (exit $rc)" }
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value 'PowerShell 2.0: actual engine syntax, cmdlet and selected helper checks passed; not a full Win7 test.'
+
+          $flow = & $exe -Version 2 -NoProfile -ExecutionPolicy Bypass -File .\tests\test_ps2_continuation.ps1 2>&1
+          $flowRc = $LASTEXITCODE
+          $flow | Out-Host
+          if ($flowRc -ne 0 -or -not ($flow -contains 'WIN7_PS2_CONTINUATION_COMPLETE')) { throw "Legacy continuation tests failed (exit $flowRc)" }
+
+          $audit = & $exe -Version 2 -NoProfile -ExecutionPolicy Bypass -File .\tests\test_ps2_audit.ps1 2>&1
+          $auditRc = $LASTEXITCODE
+          $audit | Out-Host
+          if ($auditRc -ne 0 -or -not ($audit -contains 'WIN7_PS2_AUDIT_COMPLETE')) { throw "Legacy audit tests failed (exit $auditRc)" }

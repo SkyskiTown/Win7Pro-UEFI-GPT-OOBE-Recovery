@@ -19,10 +19,10 @@ Windows 7 提供 WinRE（Winre.wim）。Windows AIK 完整版提供 ImageX 等�
    若 AIK 安装在其他位置，请替换目标路径。复制成功后检查基础映像：
    dism /Get-WimInfo /WimFile:"C:\Program Files\Windows AIK\Tools\PETools\amd64\winpe.wim" /Index:1
    必须显示 6.1.7601 (WinPE 3.1)，否则停止检查。补充包仅更新制作电脑，不需要另行复制到合并光盘；光盘 AIK 目录仍为完整原版 AIK 文件。
-2. 以管理员身份运行 Build\00_Prepare_Files_For_UltraISO.cmd，输出目录为 C:\Win7UltraISO_Additions。
-3. 执行 Build\01_Verify_Staging_For_UltraISO.cmd，确认准备目录包含必要文件。再以管理员身份运行 CMD：
-   dism /Get-WimInfo /WimFile:"C:\Win7UltraISO_Additions\sources\$OEM$\$1\FactoryAutomation\CapturePE.wim" /Index:1
-   必须显示 6.1.7601 才继续。准备脚本旧版提示可能仍写 WinPE 3.0，实际版本以 DISM 为准。
+2. 将完整仓库待验收版本解压至 C:\Win7Deployment, 保留 current 与 tests 目录。管理员 CMD 先执行:
+   powershell.exe -Version 2 -NoProfile -ExecutionPolicy Bypass -File C:\Win7Deployment\tests\test_native_aik_win7.ps1
+   必须看到 WIN7_NATIVE_AIK_FIXTURE_COMPLETE。该脚本只对临时目录执行原生 ImageX 测试, 不操作真实磁盘分区。
+3. 以管理员身份运行 current\Build\03_Rebuild_And_Verify_Win7_Deployment.cmd, 自动调用 00 和 01。使用手动驱动模式, 不执行 04。看到 PASS: CLEAN REBUILD AND FILE VERIFICATION COMPLETE. 后, 用原版 Windows SIM 和实际专业版 SP1 x64 安装映像的目录文件验证 Autounattend.xml 与 OOBE_Unattend.xml。存在错误时停止。
 4. 用 UltraISO 打开原版 UEFI 可启动的 Windows 7 Professional SP1 x64 ISO。
 5. 将 C:\Win7UltraISO_Additions 内的所有目录和文件合并到打开的 ISO 根目录（sources 子目录必须合并，不能替换）。
 6. 核对根目录有 Win7MergedDisc.tag、Autounattend.xml、PrepareFactoryDisk.cmd、AIK；核对原版 sources\install.wim 未被覆盖。
@@ -59,3 +59,5 @@ Microsoft ImageX 3.0: https://support.microsoft.com/en-us/topic/imagex-exe-canno
 原生恢复：控制面板的高级恢复方法 / F8 修复计算机中的重新安装 Windows；不使用自制还原程序。原生重装可能生成 Windows.old，不保证格式化 C 盘。脱机 REAgentC 调用及恢复尚需实机验证。
 
 捕获及最终注册通过后, 删除专用捕获 BCD 对象和 FactoryTools, 将日志核对并转移至 C:\FactoryAutomation\Logs\FinalCapture, 删除临时识别标记, 再隐藏恢复分区。保留原生 WinRE 及 install.wim。清理失败停止, 不自动重启。实际清理待实机验证。
+
+Windows 7 兼容性：安装前读取 Setup Panther UEFI 日志并执行单磁盘只读预检；审核和封装前使用 DiskPart 验证 GPT 分区类型与编号，避免 WMI 漏掉 MSR。ImageX 排除 FactoryAutomation。仅支持简中/英文 DiskPart 输出。旧版系统实际执行尚未验证。
