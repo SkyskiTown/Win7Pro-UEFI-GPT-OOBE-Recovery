@@ -329,6 +329,16 @@ class Documentation(unittest.TestCase):
 
 
 class SingleBuildEntry(unittest.TestCase):
+    def test_iso_volume_resolution_and_failure_log(self):
+        build = source(B / "03_Rebuild_And_Verify_Win7_Deployment.cmd")
+        self.assertIn("[string]$volume.DriveLetter", build)
+        self.assertIn(r"('{0}:\sources\install.wim' -f $letter)", build)
+        self.assertIn("Get-DiskImage -ImagePath $iso -ErrorAction Stop", build)
+        self.assertIn("Resolve-IsoWim $iso", build)
+        self.assertIn("iso-volume.txt", build)
+        self.assertIn("failure.txt", build)
+        self.assertNotIn("$_.DriveLetter+':", build)
+
     def test_resolves_repository_and_runs_native_check_before_cleanup(self):
         build = source(B / "03_Rebuild_And_Verify_Win7_Deployment.cmd")
         self.assertIn("Split-Path -Parent (Split-Path -Parent $env:REBUILD_SELF)", build)

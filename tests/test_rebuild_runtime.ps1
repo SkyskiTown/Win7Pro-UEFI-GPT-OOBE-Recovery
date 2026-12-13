@@ -8,7 +8,7 @@ $body=$lines[($i+1)..($lines.Length-1)] -join [Environment]::NewLine
 $tok=$null;$err=$null
 $ast=[System.Management.Automation.Language.Parser]::ParseInput($body,[ref]$tok,[ref]$err)
 if($err.Count){throw ($err | Out-String)}
-foreach($name in @('Assert-PreparationHost','Require-File','Assert-NoLinks','Invoke-Native','Inspect-PE','Read-WimHeader','Hash-File','Same-File')){
+foreach($name in @('Assert-PreparationHost','Require-File','Assert-NoLinks','Invoke-Native','Inspect-PE','Read-WimHeader','Hash-File','Same-File','Get-IsoWimCandidates')){
     $f=@($ast.EndBlock.Statements | Where-Object {$_ -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -eq $name})
     if($f.Count -ne 1){throw "Missing production function: $name"}
     . ([ScriptBlock]::Create($f[0].Extent.Text))
@@ -80,6 +80,25 @@ try{
     Check 'root junction refused' {Must-Throw {Assert-NoLinks $junction} 'Unsafe directory'}
     & $env:ComSpec /d /c ('rmdir "'+$junction+'"') | Out-Host
     if($LASTEXITCODE -ne 0){throw 'Fixture junction removal failed'}
+    # Simulate Storage Get-Volume's real System.Char DriveLetter and a WIM on that volume.
+    function Test-Path {
+        param([string]$LiteralPath,[string]$PathType)
+        if($LiteralPath -eq 'Q:\sources\install.wim'){return $true}
+        if($LiteralPath -eq 'Z:\sources\install.wim'){return $false}
+        throw ('Unexpected path in ISO fixture: '+$LiteralPath)
+    }
+    try{
+        Check 'ISO char drive letter produces valid WIM path' {
+            $v=New-Object PSObject -Property @{DriveLetter=[char]'Q'}
+            $paths=@(Get-IsoWimCandidates @($v))
+            Must ($paths.Count -eq 1 -and $paths[0] -eq 'Q:\sources\install.wim') 'Incorrect ISO path'
+        }
+        Check 'ISO missing or unassigned drive letter ignored' {
+            $v=New-Object PSObject -Property @{DriveLetter=[char]'Z'}
+            $blank=New-Object PSObject -Property @{DriveLetter=$null}
+            Must (@(Get-IsoWimCandidates @($v,$blank)).Count -eq 0) 'Unexpected WIM'
+        }
+    }finally{Remove-Item Function:\Test-Path}
     # Mock native metadata only; run original Inspect-PE and guard predicates.
     function Invoke-Native($exe,[string[]]$arguments,$name){
         if($name -eq 'native-aik'){

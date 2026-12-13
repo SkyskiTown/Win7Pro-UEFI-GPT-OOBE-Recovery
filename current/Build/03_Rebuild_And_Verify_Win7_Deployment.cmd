@@ -113,6 +113,37 @@ function Assert-Win7NativeExe($path){
         if($reader.ReadUInt32() -ne 0x4550 -or $reader.ReadUInt16() -ne 0x8664){throw ('Not an AMD64 executable: '+$path)}
     }finally{$stream.Dispose()}
 }
+function Get-IsoWimCandidates($volumes){
+    foreach($volume in $volumes){
+        $letter=[string]$volume.DriveLetter
+        if($letter -notmatch '^[A-Za-z]$'){continue}
+        $path=('{0}:\sources\install.wim' -f $letter)
+        if(Test-Path -LiteralPath $path -PathType Leaf){$path}
+    }
+}
+function Resolve-IsoWim($iso){
+    $diagnostic=Join-Path $logDir 'iso-volume.txt'
+    for($attempt=1;$attempt -le 20;$attempt++){
+        try{
+            # Refresh the association after mounting; DriveLetter is a System.Char.
+            $diskImage=Get-DiskImage -ImagePath $iso -ErrorAction Stop
+            $volumes=@($diskImage | Get-Volume -ErrorAction Stop)
+            $letters=@($volumes | ForEach-Object {[string]$_.DriveLetter})
+            Add-Content -LiteralPath $diagnostic -Value ('Attempt '+$attempt+'; Attached='+$diskImage.Attached+'; Volume letters='+($letters -join ',')) -Encoding UTF8
+            $candidates=@(Get-IsoWimCandidates $volumes)
+            if($candidates.Count -eq 1){
+                Add-Content -LiteralPath $diagnostic -Value ('Selected '+$candidates[0]) -Encoding UTF8
+                return $candidates[0]
+            }
+            if($candidates.Count -gt 1){throw 'Multiple WIM candidates on this ISO; refusing ambiguous selection.'}
+        }catch{
+            Add-Content -LiteralPath $diagnostic -Value ($_ | Out-String) -Encoding UTF8
+            if($_.Exception.Message -match 'Multiple WIM candidates'){throw}
+        }
+        if($attempt -lt 20){Start-Sleep -Seconds 1}
+    }
+    throw ('Cannot locate sources\install.wim on the selected ISO after 20 attempts. See '+$diagnostic)
+}
 function Export-Win7NativeTools($iso,$destination){
     Require-File $iso
     if([IO.Path]::GetExtension($iso) -ine '.iso'){throw 'Select the Windows 7 installation ISO.'}
@@ -126,9 +157,9 @@ function Export-Win7NativeTools($iso,$destination){
             $diskImage=Mount-DiskImage -ImagePath $iso -StorageType ISO -PassThru -ErrorAction Stop
             $ownIso=$true
         }
-        $volumes=@($diskImage | Get-Volume | Where-Object {$_.DriveLetter -and (Test-Path -LiteralPath ($_.DriveLetter+':\sources\install.wim') -PathType Leaf)})
-        if($volumes.Count -ne 1){throw 'Expected exactly one mounted ISO volume containing sources\install.wim.'}
-        $original=($volumes[0].DriveLetter+':\sources\install.wim')
+        Write-Host 'Resolving mounted ISO volume and installation WIM...'
+        $original=Resolve-IsoWim $iso
+        Write-Host ('Source WIM: '+$original)
         Require-File $original
         $info=Invoke-Native $dism @('/English','/Get-WimInfo',('/WimFile:'+$original),'/Name:Windows 7 PROFESSIONAL') 'original-win7-info'
         if($info -notmatch '(?im)^\s*Version\s*:\s*6\.1\.7601\s*$' -or $info -notmatch '(?im)^\s*Architecture\s*:\s*x64\s*$' -or $info -notmatch '(?im)^\s*Edition\s*:\s*Professional\s*$'){throw 'The selected ISO does not contain Windows 7 PROFESSIONAL SP1 x64 with the required image name.'}
@@ -165,7 +196,14 @@ function Export-Win7NativeTools($iso,$destination){
             try{$null=Invoke-Native $dism @('/English','/Unmount-Wim',('/MountDir:'+$sourceMount),'/Discard') 'unmount-original-win7-on-failure';$sourceMounted=$false}
             catch{Write-Host ('Original WIM unmount failed: '+$_.Exception.Message)}
         }
-        if($ownIso -and !$sourceMounted){Dismount-DiskImage -ImagePath $iso -ErrorAction Stop}
+        if($ownIso -and !$sourceMounted){
+            try{Dismount-DiskImage -ImagePath $iso -ErrorAction Stop | Out-Null}
+            catch{
+                $message='WARNING: ISO dismount failed: '+$_.Exception.Message
+                Write-Host $message -ForegroundColor Yellow
+                Add-Content -LiteralPath (Join-Path $logDir 'iso-volume.txt') -Value $message -Encoding UTF8
+            }
+        }
     }
 }
 try{
@@ -293,7 +331,14 @@ try{
     Write-Host 'Actual boot, DVD capacity, original ISO and full recovery are NOT verified.'
     exit 0
 }catch{
-    Write-Host ('FAIL: '+$_.Exception.Message) -ForegroundColor Red
+    $failure=$_
+    Write-Host ('FAIL: '+$failure.Exception.Message) -ForegroundColor Red
+    if($logDir){
+        try{
+            $report=@(('FAIL: '+$failure.Exception.Message),($failure | Format-List * -Force | Out-String),$failure.ScriptStackTrace)
+            Set-Content -LiteralPath (Join-Path $logDir 'failure.txt') -Value $report -Encoding UTF8
+        }catch{Write-Host ('WARNING: Could not write failure.txt: '+$_.Exception.Message)}
+    }
     if($mounted){try{$null=Invoke-Native $dism @('/English','/Unmount-Wim',('/MountDir:'+$mountDir),'/Discard') 'unmount-on-failure';$mounted=$false}catch{Write-Host ('Unmount failed: '+$_.Exception.Message)}}
     if($logDir){Write-Host ('Logs: '+$logDir)}
     Write-Host 'Do NOT merge or burn. Preserve the logs. No automatic global WIM cleanup or disk changes were attempted.'
