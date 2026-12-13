@@ -29,7 +29,7 @@ def mock(tool, *args):
     w, r, s = (root / name for name in ("w", "r", "s"))
     if tool == "diskpart":
         name = pathlib.Path(args[1]).stem
-        step = {"MapFactory.txt":"map", "HideFactory.txt":"hide",
+        step = {"CaptureDiskPreflight.txt":"disk_preflight", "MapFactory.txt":"map", "HideFactory.txt":"hide",
                 "VerifyFactory.txt":"verify_hide"}.get(pathlib.Path(args[1]).name)
         if step is None:
             raise RuntimeError("Unexpected DiskPart fixture: " + name)
@@ -57,7 +57,11 @@ def mock(tool, *args):
     if fail == step:
         print("Fixture command failed:", step)
         return 7
-    if step == "map":
+    if step == "disk_preflight":
+        print("  Disk 0    Online    128 GB    0 B")
+        if fail == "usb_inserted":
+            print("  Disk 1    Online    64 GB    0 B")
+    elif step == "map":
         for rel in ("Windows/System32/config/SYSTEM", "Windows/System32/reagentc.exe",
                     "FactoryAutomation/Logs/sealed.flag", "FactoryAutomation/CapturePE.wim",
                     "FactoryAutomation/boot.sdi"):
@@ -124,7 +128,7 @@ class CaptureFixture(unittest.TestCase):
                                     lambda _: 'call "%~dp0mock.cmd" ' + tool + " ", script)
                 self.assertGreater(n, 0, prefix)
                 count += n
-            self.assertEqual(count, 14, "Review native command inventory after source changes")
+            self.assertEqual(count, 15, "Review native command inventory after source changes")
             # Fail closed if a direct native invocation remains.
             self.assertNotRegex(script.lower(), r"(?m)^\s*(?:[a-z]:\\[^ \r\n]+\\)?(?:diskpart|bcdedit|imagex|reagentc|wpeutil|shutdown|format)(?:\.exe)?\s")
             script = re.sub(r"(?i)\b([XWRS]):\\", lambda m: str(root / m[1].lower()) + "\\", script)
@@ -150,7 +154,7 @@ class CaptureFixture(unittest.TestCase):
                 self.assertEqual((w / "keep.txt").read_bytes(), b"user data")
                 self.assertEqual((root / "native-entry.txt").read_text(), NATIVE)
             if expected == 0:
-                self.assertEqual(events, ["map", "before_info", "capture", "wim_info", "register",
+                self.assertEqual(events, ["disk_preflight", "map", "before_info", "capture", "wim_info", "register",
                                           "final_info", "enum_loader", "enum_ram", "delete_loader",
                                           "delete_ram", "enum_after", "hide", "verify_hide", "reboot"])
                 self.assertEqual((r / "RecoveryImage/install.wim").read_bytes(), FINAL)
@@ -176,7 +180,7 @@ class CaptureFixture(unittest.TestCase):
         self.run_fixture()
 
     def test_failure_paths(self):
-        for scenario in ("map", "before_info", "wrong_before_info", "capture", "wim_info",
+        for scenario in ("disk_preflight", "usb_inserted", "map", "before_info", "wrong_before_info", "capture", "wim_info",
                          "register", "final_info", "wrong_final_info", "enum_loader", "enum_ram",
                          "delete_loader", "delete_ram", "enum_after", "stale_bcd", "unexpected_file",
                          "hide", "verify_hide", "wrong_attributes", "reboot"):

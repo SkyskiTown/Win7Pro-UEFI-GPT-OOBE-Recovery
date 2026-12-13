@@ -1,8 +1,10 @@
-# Windows 7 Professional SP1 x64 自动部署与 OOBE 出厂恢复
+# Windows 7 Professional SP1 x64 自动部署与 OOBE 出厂恢复（UEFI USB）
 
-本仓库用于在一台只有一块内部硬盘的电脑上，使用 **DVD DL 安装光盘、UEFI/GPT、Windows 7 Professional SP1 x64** 部署系统，并在安装驱动后制作可供恢复的 OOBE 系统映像。
+**当前版本仅支持 U 盘部署，DVD 说明属于历史记录，不应执行。请先阅读 [当前 U 盘完整部署教程](docs/USB_DEPLOYMENT_ZH.md)。**
 
-**光盘使用 UltraISO 制作、保存和刻录。** Windows 7 安装文件与 Windows AIK 光盘的**实际文件目录**会合并到同一张 DVD DL；不会在光盘中再放一个 `AIK.iso`，也不使用部署脚本生成 ISO。
+本仓库用于在一台只有一块内部硬盘的电脑上，使用 **UEFI/GPT 安装 U 盘、Windows 7 Professional SP1 x64** 部署系统，并在手动安装驱动后制作原生恢复映像。
+
+**使用 Rufus 制作原版 UEFI FAT32 安装 U 盘，再合并 03 生成文件。** 不再要求 DVD 或光盘刻录。完整原版 AIK 文件仍保留于 AIK 目录。
 
 > **部署状态：尚未完成 Windows 7 / UEFI 实机端到端验证。** 目前已通过 GitHub 上的静态检查、非破坏性完整流程模拟测试，以及 Windows Server 2022 上实际 PowerShell 2.0 / CLR 2.0 的专项测试，不代表安装、WinPE 自动启动、ImageX 捕获和 F8 出厂恢复都已在实机成功运行。
 >
@@ -10,7 +12,7 @@
 
 **历史回归测试（不含本次原生恢复修改）：** Linux 与 Windows 各 32 项源码检查通过，Windows CMD 模拟目录测试 7 组通过，PowerShell 语法解析 2 份通过。**Win7 实机安装及恢复仍未验收。** 详细结果见 [2026-12-02 测试报告](docs/REGRESSION_REPORT_2026-12-02.md)。
 
-## 1. 预期结果与完整流程
+## 1. 历史 DVD 预期流程（仅作参考；执行 USB 教程）
 
 1. 从 DVD DL 以 **UEFI 模式**启动 Windows 7 安装程序。
 2. Windows Setup 在 windowsPE 阶段自动创建 EFI、MSR、Windows、Recovery 四个 GPT 分区，再安装 Windows 7 Professional SP1 x64。
@@ -24,7 +26,7 @@
 
 第 5 步为手动驱动阶段，封装前仍须实机验收。**若出现检查失败、驱动要求重启、UEFI 启动异常或镜像恢复异常，流程会需要人工排查；“预定自动化”不等于已经验证可无人值守完成。**
 
-## 2. 使用条件
+## 2. 历史 DVD 使用条件（当前以 USB 教程为准）
 
 | 项目 | 要求 |
 | --- | --- |
@@ -112,7 +114,7 @@ dism /Get-WimInfo /WimFile:"C:\Program Files\Windows AIK\Tools\PETools\amd64\win
 
 **合并光盘中 `AIK\` 仍只保留完整的原版 AIK 安装文件。** SP1 补充包用于更新制作电脑，不另行复制到合并光盘；生成的 `CapturePE.wim` 会包含更新后的 PE 基础映像。请保留下载的两个 ISO 以备重新制作。
 
-### 4.2 生成待合并文件
+### 4.2 生成待合并文件（USB）
 
 将 main 分支完整压缩包解压到任意目录，保留原有目录结构，无需重命名或移动到固定路径。
 
@@ -126,9 +128,9 @@ dism /Get-WimInfo /WimFile:"C:\Program Files\Windows AIK\Tools\PETools\amd64\win
 
 历史记录：2026-12-07 在 Windows 11 23H2 对旧版构建脚本进行过实际构建测试。当前版本继续以 Windows 11 x64 为制作主机，目标系统为 Windows 7 Professional SP1 x64。原版 AIK 是否在当前制作主机正常工作，以 03 自动运行的原生工具检查为准；历史测试不代表当前版本已经完整通过。
 
-看到 `PASS: CLEAN REBUILD AND FILE VERIFICATION COMPLETE.` 后，先用原版 Windows SIM 验证两个应答文件，再继续下方 UltraISO 合并步骤。
+看到 `PASS: CLEAN REBUILD AND FILE VERIFICATION COMPLETE.` 后，先用原版 Windows SIM 验证两个应答文件，再执行 [U 盘制作步骤](docs/USB_DEPLOYMENT_ZH.md)。
 
-### 4.3 使用 UltraISO 合并并刻录
+### 4.3 历史 DVD 合并及刻录说明（已废弃，不执行）
 
 1. 用 **UltraISO** 打开原版 **Windows 7 Professional SP1 x64** 安装 ISO。
 2. 将 `C:\Win7UltraISO_Additions` 内部的**所有文件和目录**，加入已打开 ISO 的对应目录。
@@ -168,7 +170,7 @@ DVD ROOT/
 
 **不要通过重新打包普通数据文件的方式丢失原版光盘的 UEFI 启动记录。** 即使 ISO 中存在 `efi\` 目录，也不代表光盘已经可以 UEFI 启动。
 
-## 5. 在目标电脑上安装
+## 5. 历史 DVD 安装说明（已废弃；执行 USB 教程）
 
 ### 5.1 安装前检查
 
@@ -216,9 +218,9 @@ C:\FactoryAutomation\Logs
 
 **只有捕获和必要检查成功时才应继续后续操作。** 如果出现 BCD、WinPE 或 ImageX 错误，应停下检查日志，不要靠重复运行 Sysprep 或覆盖恢复分区尝试修复。
 
-## 6. 完成后验证
+## 6. 完成后验证（USB 也适用）
 
-本项目的恢复入口为 Windows 7 自带“重新安装 Windows”，不是自制还原程序。控制面板 → 系统和安全 → 备份和还原 → 恢复系统设置或计算机 → 高级恢复方法，及 F8 → 修复计算机，均需验证无需光盘即可使用隐藏分区的定制 install.wim。原生重装可能生成 Windows.old，并不等同于格式化 C 盘或恢复整个磁盘。
+本项目的恢复入口为 Windows 7 自带“重新安装 Windows”，不是自制还原程序。控制面板 → 系统和安全 → 备份和还原 → 恢复系统设置或计算机 → 高级恢复方法，及 F8 → 修复计算机，均需验证无需 U 盘即可使用隐藏分区的定制 install.wim。原生重装可能生成 Windows.old，并不等同于格式化 C 盘或恢复整个磁盘。
 
 Windows 7 使用 `reagentc /setosimage /path R:\RecoveryImage`（不使用新版 /index 参数）；捕获后在 PE 中调用目标系统自带 REAgentC 并使用 `/target W:\Windows`。该脱机调用、Sysprep 后注册保留和 OOBE 后实际恢复仍需 Windows 7 SP1 实机验证。暂存原版 WIM 仅用于捕获前登记，最终镜像登记失败则不隐藏、不重启。参考：[Windows 7 REAgentC 实践](https://goxia.maytide.net/read.php/1400.htm)。
 

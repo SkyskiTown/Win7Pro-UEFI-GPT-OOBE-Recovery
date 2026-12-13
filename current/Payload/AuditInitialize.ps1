@@ -26,23 +26,33 @@ if(!(Test-Path $winre)){
     if($found.Count -eq 1){$winre=$found[0].FullName}
 }
 if(!(Test-Path $winre)){Stop-Stage 'Windows 7 Winre.wim not found. Stopping before disk changes.'}
-# Find and validate the prepared optical disc before preparing recovery files.
-$media=$null
+# USB-only install: exactly one marked, accessible installation volume.
+$mediaCandidates=@()
 foreach($d in [System.IO.DriveInfo]::GetDrives()){
-    if($d.DriveType -eq [System.IO.DriveType]::CDRom -and $d.IsReady -and
+    if(($d.DriveType -eq [System.IO.DriveType]::Removable -or $d.DriveType -eq [System.IO.DriveType]::Fixed) -and $d.IsReady -and
        (Test-Path ($d.Name+'Win7MergedDisc.tag')) -and
-       (Test-Path ($d.Name+'sources\install.wim'))){$media=$d.Name;break}
+       (Test-Path ($d.Name+'sources\install.wim'))){$mediaCandidates+=,$d.Name}
 }
-if(!$media){Stop-Stage 'Prepared Windows 7 DVD with Win7MergedDisc.tag and sources\install.wim not found. No disk changes made.'}
+if($mediaCandidates.Count -ne 1){Stop-Stage 'Exactly one prepared Windows 7 USB volume with Win7MergedDisc.tag and sources\install.wim is required.'}
+$media=$mediaCandidates[0]
 $src=$media+'sources\install.wim'
-if((Get-Item $src).Length -lt 100MB){Stop-Stage 'DVD install.wim is unexpectedly small; aborting.'}
+if((Get-Item $src).Length -lt 100MB){Stop-Stage 'USB install.wim is unexpectedly small; aborting.'}
 $sys=Get-WmiObject Win32_OperatingSystem
 if($sys.Version -ne '6.1.7601' -or $sys.OSArchitecture -notmatch '64' -or $sys.ProductType -ne 1){Stop-Stage 'Requires Windows 7 SP1 x64 client.'}
 $disk=Get-WmiObject Win32_DiskDrive -Filter 'Index=0'
 if(!$disk){Stop-Stage 'Disk 0 not found.'}
-if($disk.InterfaceType -eq 'USB'){Stop-Stage 'Disk 0 appears to be a USB device.'}
+if($disk.InterfaceType -eq 'USB' -or $disk.PNPDeviceID -match '^USBSTOR\\'){Stop-Stage 'Disk 0 appears to be a USB device.'}
+if($disk.InterfaceType -notmatch '^(IDE|SCSI|ATA|SATA|RAID|SAS)$'){Stop-Stage 'Unknown internal target disk interface.'}
 $disks=@(Get-WmiObject Win32_DiskDrive)
-if($disks.Count -ne 1){Stop-Stage 'Expected exactly one physical disk. Disconnect other disks and review before continuing.'}
+if($disks.Count -ne 2){Stop-Stage 'Expected exactly two physical disks: internal Disk 0 and installation USB Disk 1.'}
+$usb=@($disks | Where-Object {$_.Index -eq 1 -and ($_.InterfaceType -eq 'USB' -or $_.PNPDeviceID -match '^USBSTOR\\')})
+if($usb.Count -ne 1){Stop-Stage 'Disk 1 is not the expected USB device.'}
+$mediaLetter=$media.Substring(0,2)
+$links=@()
+foreach($part in @(Get-WmiObject Win32_DiskPartition -Filter 'DiskIndex=1')){
+    $links+=@($part.GetRelated('Win32_LogicalDisk') | Where-Object {$_.DeviceID -eq $mediaLetter})
+}
+if($links.Count -ne 1){Stop-Stage 'Marked installation volume is not uniquely linked to USB Disk 1.'}
 # DiskPart sees the MSR even when Win32_DiskPartition omits it.
 function Get-PartitionDetail([int]$number){
     $inputFile=Join-Path $log ('partition-'+$number+'.txt')
@@ -136,4 +146,4 @@ $nativeInfo | Out-File (Join-Path $log 'reagentc.txt')
 if($nativeRc -ne 0){Stop-Stage 'reagentc /info failed.'}
 Assert-NativeRecoveryInfo $nativeInfo
 [System.IO.File]::WriteAllText((Join-Path $log 'audit.ready'),'READY')
-Write-Host 'READY. Install all drivers, reboot in Audit Mode as required, then run desktop continuation batch.'
+Write-Host 'READY. Remove the installation USB, install all drivers, reboot in Audit Mode as required, then run desktop continuation batch.'

@@ -5,6 +5,22 @@ if not exist X:\Windows\System32\imagex.exe goto FAIL
 if exist W:\ goto FAIL
 if exist R:\ goto FAIL
 if exist S:\ goto FAIL
+REM Installation USB must have been removed before sealing. Recheck before mapping.
+> X:\CaptureDiskPreflight.txt echo list disk
+diskpart /s X:\CaptureDiskPreflight.txt > X:\CaptureDiskPreflight.log 2>&1
+if errorlevel 1 goto FAIL
+set "CAPDISKCOUNT=0"
+set "CAPDISK0="
+for /f "tokens=1,2,3" %%A in ('findstr /r /c:"^ *[^ ][^ ]*  *[0-9][0-9]*  " /c:"^ *[*]  *[^ ][^ ]*  *[0-9][0-9]*  " X:\CaptureDiskPreflight.log') do (
+ set /a CAPDISKCOUNT+=1
+ if "%%A"=="*" (
+  if "%%C"=="0" set "CAPDISK0=1"
+ ) else (
+  if "%%B"=="0" set "CAPDISK0=1"
+ )
+)
+if not "%CAPDISKCOUNT%"=="1" goto FAIL
+if not defined CAPDISK0 goto FAIL
 (
 echo select disk 0
 echo select partition 1
@@ -82,7 +98,7 @@ W:\Windows\System32\reagentc.exe /info /target W:\Windows > R:\Logs\reagentc-fin
 if errorlevel 1 goto FAIL
 call :CHECKNATIVE R:\Logs\reagentc-final-info.txt
 if errorlevel 1 goto FAIL
-REM Success image is in place. A stock WIM is redundant (original DVD holds it).
+REM Success image is in place. A stock WIM is redundant (original USB holds it).
 del /f /q R:\RecoveryImage\install.stock.wim >> R:\Logs\capture.log 2>&1
 if exist R:\RecoveryImage\install.stock.wim goto FAIL
 REM Remove ONLY the private capture loader and its RAMDisk options from the target ESP.

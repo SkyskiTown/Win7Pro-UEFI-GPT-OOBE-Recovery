@@ -15,6 +15,7 @@ try{
     }
     $source=Replace-Once $source "Test-Path 'HKLM:" "Test-FixtureRegistry 'HKLM:"
     $source=Replace-Once $source '& diskpart.exe ' '& Invoke-FixtureDiskpart '
+    $source=Replace-Once $source 'Get-WmiObject Win32_DiskDrive' 'Get-FixtureDisks Win32_DiskDrive'
     $source=Replace-Once $source 'Get-WmiObject Win32_DiskPartition' 'Get-FixturePartition Win32_DiskPartition'
     $source=Replace-Once $source '& bcdedit.exe ' '& Invoke-FixtureBCD '
     $source=Replace-Once $source '& reagentc.exe ' '& Invoke-FixtureRecovery '
@@ -42,6 +43,10 @@ try{
         if($n -eq 3){$letter='C'}
         if($script:scenario -eq 'wrong_letter' -and $n -eq 4){$letter='D'}
         return ($types[$n-1]+[Environment]::NewLine+'* Volume 2 '+$letter+' Windows NTFS Partition')
+    }
+    function Get-FixtureDisks{
+        New-Object PSObject -Property @{Index=0;InterfaceType='IDE';PNPDeviceID='IDE\fixture'}
+        if($script:scenario -eq 'usb_still_inserted'){New-Object PSObject -Property @{Index=1;InterfaceType='USB';PNPDeviceID='USBSTOR\fixture'}}
     }
     function Get-FixturePartition{
         $size=32GB
@@ -129,6 +134,7 @@ try{
     Run-Case 'missing_ready' 'Audit preparation incomplete'
     Run-Case 'missing_image' 'Temporary install.wim missing'
     Run-Case 'already_sealed' 'already been sealed'
+    Run-Case 'usb_still_inserted' 'Remove installation USB'
     Run-Case 'diskpart_failure' 'Expected 4 pre-created'
     Run-Case 'wrong_letter' 'R: is not'
     Run-Case 'wrong_size' 'size mismatch'

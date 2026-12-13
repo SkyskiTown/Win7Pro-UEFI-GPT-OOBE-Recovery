@@ -8,6 +8,8 @@ if(!(Test-Path 'R:\FactoryTools\boot.sdi')){Fail 'Capture boot.sdi missing.'}
 if(!(Test-Path 'R:\RecoveryImage\install.wim')){Fail 'Temporary install.wim missing.'}
 if(!(Test-Path ($root+'\OOBE_Unattend.xml'))){Fail 'OOBE response file missing.'}
 if(Test-Path ($log+'\sealed.flag')){Fail 'This system has already been sealed; refuse a second Sysprep run.'}
+$disks=@(Get-WmiObject Win32_DiskDrive)
+if($disks.Count -ne 1 -or $disks[0].Index -ne 0 -or $disks[0].InterfaceType -notmatch '^(IDE|SCSI|ATA|SATA|RAID|SAS)$' -or $disks[0].PNPDeviceID -match '^USBSTOR\\'){Fail 'Remove installation USB and other disks before continuing; only internal Disk 0 is allowed.'}
 # DiskPart sees the MSR even when Win32_DiskPartition omits it.
 function Get-PartitionDetail([int]$number){
     $inputFile=Join-Path $log ('partition-'+$number+'.txt')

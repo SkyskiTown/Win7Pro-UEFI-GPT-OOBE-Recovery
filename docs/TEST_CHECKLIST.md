@@ -44,3 +44,9 @@
 - [ ] 在实际 Windows 11 x64、已安装简中 AIK 及 SP1 补充包的制作主机运行 03；自动调用原生 AIK 测试，验证成功标志 WIN7_NATIVE_AIK_FIXTURE_COMPLETE 后才清理旧生成目录，无需单独执行测试。
 
 CI 基线：be47f5e，[完整日志](https://github.com/SkyskiTown/Win7Pro-UEFI-GPT-OOBE-Recovery/actions/runs/49069911902)。已勾选的项目仅表示在 CI 隔离环境中通过；未勾选的项目必须使用真正的 Win7、AIK 或 WinPE 3.1 实测。不得因 CI 成功直接勾选原生验收项目。
+
+## USB-only candidate additions
+- [ ] Windows 11 FAT32 USB authoring and original EFI boot file verification.
+- [ ] WinPE 3.1 physical disk enumeration and USB source volume binding (internal Disk 0, USB Disk 1).
+- [ ] Audit WMI source ownership; remove USB after audit.ready; continuation/capture refuse extra disks.
+- [ ] Full installation and actual native recovery with USB removed.

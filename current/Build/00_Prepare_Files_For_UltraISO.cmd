@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
-REM This script only prepares files for ULTRAISO. It does NOT create an ISO.
+REM This script only prepares files for the UEFI installation USB. It does NOT format a USB or create an ISO.
 REM Run on an x64 prep PC with Simplified Chinese Windows 7 AIK + SP1 supplement installed.
 REM To include original AIK CD contents, extract the AIK CD into AIKSRC first.
 REM For AUTO capture, ImageX and the WinPE base from installed AIK are required.
@@ -74,7 +74,7 @@ copy /Y "%PEWORK%\CapturePE.wim" "%OEM%\CapturePE.wim" >nul
 if errorlevel 1 goto ERROR_COPY
 copy /Y "%PEWORK%\ISO\boot\boot.sdi" "%OEM%\boot.sdi" >nul
 if errorlevel 1 goto ERROR_COPY
-REM Marker verifies the exact prepared ISO is still inserted during audit stage.
+REM Marker identifies the prepared installation USB during Setup and audit.
 >"%STAGE%\Win7MergedDisc.tag" echo WIN7PRO_ULTRAISO_FACTORY_2026
 echo [4/5] Adding extracted AIK CD files as a REAL directory (no AIK.iso)...
 robocopy "%AIKSRC%" "%STAGE%\AIK" /E /R:1 /W:1 /NFL /NDL
@@ -83,13 +83,11 @@ copy /Y "%~dp0..\Docs\README_ZH.txt" "%STAGE%\README_Factory.txt" >nul
 if errorlevel 1 goto ERROR_COPY
 echo [5/5] DONE: %STAGE%
 echo.
-echo NOW OPEN THE ORIGINAL BOOTABLE WINDOWS 7 X64 ISO IN ULTRAISO.
-echo ADD ALL CONTENTS OF %STAGE% TO THE CORRESPONDING ISO ROOT PATHS.
-echo MERGE sources FOLDER; DO NOT DELETE/REPLACE EXISTING Windows sources FILES.
-echo SAVE AS A NEW ISO IN ULTRAISO; VERIFY UEFI BOOT ENTRY AND DVD DL CAPACITY.
-echo REQUIRED: Verify root Win7MergedDisc.tag is present in the finished UltraISO image.
-echo REQUIRED: Verify original ISO EFI/UEFI boot image and sources/install.wim remain intact.
-echo NO ISO HAS BEEN CREATED BY THIS SCRIPT.
+echo NOW CREATE A WINDOWS 7 SP1 X64 UEFI FAT32 USB FROM THE ORIGINAL ISO.
+echo MERGE ALL CONTENTS OF %STAGE% INTO THE USB ROOT.
+echo KEEP ORIGINAL sources\install.wim AND boot.wim AND EFI BOOT FILES.
+echo REQUIRED: verify USB root Win7MergedDisc.tag and EFI\BOOT\BOOTX64.EFI.
+echo NO USB HAS BEEN FORMATTED AND NO ISO HAS BEEN CREATED BY THIS SCRIPT.
 exit /b 0
 :ERROR_INPUT
 echo ERROR: Windows 7 AIK must be installed on PREP PC, and its extracted CD files must be at %AIKSRC%.

@@ -18,13 +18,21 @@ REM Check physical disk enumeration BEFORE any destructive operation.
 diskpart /s X:\FactoryDiskPreflight.txt > X:\FactoryDiskPreflight.log 2>&1
 if errorlevel 1 goto FAIL
 set "DISKCOUNT=0"
-set "DISKNUMBER="
+set "FOUND0="
+set "FOUND1="
 for /f "tokens=1,2,3" %%A in ('findstr /r /c:"^ *[^ ][^ ]*  *[0-9][0-9]*  " /c:"^ *[*]  *[^ ][^ ]*  *[0-9][0-9]*  " X:\FactoryDiskPreflight.log') do (
  set /a DISKCOUNT+=1
- if "%%A"=="*" (set "DISKNUMBER=%%C") else (set "DISKNUMBER=%%B")
+ if "%%A"=="*" (
+  if "%%C"=="0" set "FOUND0=1"
+  if "%%C"=="1" set "FOUND1=1"
+ ) else (
+  if "%%B"=="0" set "FOUND0=1"
+  if "%%B"=="1" set "FOUND1=1"
+ )
 )
-if not "%DISKCOUNT%"=="1" goto FAIL
-if not "%DISKNUMBER%"=="0" goto FAIL
+if not "%DISKCOUNT%"=="2" goto FAIL
+if not defined FOUND0 goto FAIL
+if not defined FOUND1 goto FAIL
 > X:\FactoryDiskDetail.txt echo select disk 0
 >> X:\FactoryDiskDetail.txt echo detail disk
 diskpart /s X:\FactoryDiskDetail.txt > X:\FactoryDiskDetail.log 2>&1
@@ -32,7 +40,25 @@ if errorlevel 1 goto FAIL
 REM Only accept known internal storage bus types (English/Chinese output values).
 findstr /i /r /c:": *ATA *$" /c:": *SATA *$" /c:": *SCSI *$" /c:": *RAID *$" /c:": *SAS *$" /c:": *IDE *$" X:\FactoryDiskDetail.log >nul
 if errorlevel 1 goto FAIL
-REM One internal disk only; disconnect all other disks before booting this DVD.
+REM Confirm the other disk is USB and contains the exact volume running this script.
+> X:\FactoryUSBDetail.txt echo select disk 1
+>> X:\FactoryUSBDetail.txt echo detail disk
+diskpart /s X:\FactoryUSBDetail.txt > X:\FactoryUSBDetail.log 2>&1
+if errorlevel 1 goto FAIL
+findstr /i /r /c:": *USB *$" X:\FactoryUSBDetail.log >nul
+if errorlevel 1 goto FAIL
+set "MEDIAVOL=%~d0"
+set "MEDIAVOL=%MEDIAVOL:~0,1%"
+set "MEDIAFOUND="
+for /f "tokens=1,2,3,4" %%A in ('findstr /r /c:"^ *[^ ][^ ]*  *[0-9][0-9]*  *[A-Z]  " /c:"^ *[*]  *[^ ][^ ]*  *[0-9][0-9]*  *[A-Z]  " X:\FactoryUSBDetail.log') do (
+ if "%%A"=="*" (
+  if /i "%%D"=="%MEDIAVOL%" set "MEDIAFOUND=1"
+ ) else (
+  if /i "%%C"=="%MEDIAVOL%" set "MEDIAFOUND=1"
+ )
+)
+if not defined MEDIAFOUND goto FAIL
+REM Exactly one internal Disk 0 and the marked USB Disk 1; never clean Disk 1.
 REM Do not use NOERR. A failed command must not proceed to OS installation.
 >X:\FactoryDisk.started echo STARTED
 if errorlevel 1 goto FAIL
@@ -60,7 +86,7 @@ if not exist X:\FactoryDisk.ready goto FAIL
 exit /b 0
 :FAIL
 echo ERROR: Factory disk preparation failed. Do not continue Windows Setup.
-echo Review X:\FactoryDiskPreflight.log, X:\FactoryDiskDetail.log and X:\FactoryDisk.log.
+echo Review X:\FactoryDiskPreflight.log, X:\FactoryDiskDetail.log, X:\FactoryUSBDetail.log and X:\FactoryDisk.log.
 echo Reboot only after inspecting the disk.
 pause
 goto FAIL

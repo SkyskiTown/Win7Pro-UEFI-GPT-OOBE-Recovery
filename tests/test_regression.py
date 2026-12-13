@@ -40,8 +40,12 @@ class Configuration(unittest.TestCase):
         self.assertIn("echo clean", disk)
         self.assertNotIn("clean all", disk)
         self.assertLess(disk.index("Detected boot environment: UEFI"), disk.index("echo clean"))
-        self.assertLess(disk.index('if not "%DISKCOUNT%"=="1" goto FAIL'), disk.index("echo clean"))
-        self.assertLess(disk.index('if not "%DISKNUMBER%"=="0" goto FAIL'), disk.index("echo clean"))
+        self.assertLess(disk.index('if not "%DISKCOUNT%"=="2" goto FAIL'), disk.index("echo clean"))
+        self.assertLess(disk.index('if not defined FOUND0 goto FAIL'), disk.index("echo clean"))
+        self.assertLess(disk.index('if not defined FOUND1 goto FAIL'), disk.index("echo clean"))
+        self.assertLess(disk.index('if not defined MEDIAFOUND goto FAIL'), disk.index("echo clean"))
+        self.assertIn("echo select disk 1", disk)
+        self.assertIn('": *USB *$"', disk)
 
     def test_partition_layout_and_order(self):
         disk = source(P / "PrepareFactoryDisk.cmd")
@@ -139,7 +143,9 @@ class AuditPhase(unittest.TestCase):
         self.assertLess(self.audit.index("Win7MergedDisc.tag"), self.audit.index("'map-recovery'"))
         self.assertIn("sources\\install.wim", self.audit)
         self.assertIn("Get-WmiObject Win32_DiskDrive", self.audit)
-        self.assertIn("Expected exactly one physical disk", self.audit)
+        self.assertIn("Expected exactly two physical disks", self.audit)
+        self.assertIn("DiskIndex=1", self.audit)
+        self.assertIn("not uniquely linked to USB Disk 1", self.audit)
 
     def test_audit_uses_precreated_recovery(self):
         for token in ("shrink desired=", "create partition primary", "format fs=", "shrink.started"):

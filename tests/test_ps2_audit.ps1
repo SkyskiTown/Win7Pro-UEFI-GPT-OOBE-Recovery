@@ -11,8 +11,10 @@ function Replace-Checked([string]$text,[string]$old,[string]$new){
 function Assert($condition,[string]$message){if(!$condition){throw $message}}
 function Event([string]$name){$script:events+=,$name}
 function Get-FixtureMedia{
-    if($script:scenario -eq 'missing_dvd'){return}
-    New-Object PSObject -Property @{DriveType=[IO.DriveType]::CDRom;IsReady=$true;Name=($script:fixture+'\dvd\')}
+    if($script:scenario -eq 'missing_usb'){return}
+    $kind=[IO.DriveType]::Removable;if($script:scenario -eq 'fixed_usb'){$kind=[IO.DriveType]::Fixed}
+    New-Object PSObject -Property @{DriveType=$kind;IsReady=$true;Name=($script:fixture+'\dvd\')}
+    if($script:scenario -eq 'duplicate_media'){New-Object PSObject -Property @{DriveType=$kind;IsReady=$true;Name=($script:fixture+'\dvd\')}}
 }
 function Get-FixturePartitionObject([int64]$size,[int64]$offset,$links){
     $p=New-Object PSObject -Property @{Size=$size;StartingOffset=$offset;Links=@($links | Where-Object {$_ -ne $null})}
@@ -29,9 +31,18 @@ function Get-FixtureWmi([string]$Class,[string]$Filter){
             if($script:scenario -eq 'missing_disk'){return}
             $interface='IDE';if($script:scenario -eq 'usb_disk'){$interface='USB'}
             New-Object PSObject -Property @{Index=0;InterfaceType=$interface}
-            if(!$Filter -and $script:scenario -eq 'multiple_disks'){New-Object PSObject -Property @{Index=1;InterfaceType='IDE'}}
+            if(!$Filter){
+                $usbType='USB';if($script:scenario -eq 'second_internal'){$usbType='IDE'}
+                if($script:scenario -ne 'missing_second_disk'){New-Object PSObject -Property @{Index=1;InterfaceType=$usbType}}
+                if($script:scenario -eq 'multiple_disks'){New-Object PSObject -Property @{Index=2;InterfaceType='IDE'}}
+            }
         }
         'Win32_DiskPartition'{
+            if($Filter -eq 'DiskIndex=1'){
+                $letter=$script:fixture.Substring(0,2);if($script:scenario -eq 'wrong_media_disk'){$letter='Z:'}
+                Get-FixturePartitionObject 64GB 1MB (New-Object PSObject -Property @{DeviceID=$letter})
+                return
+            }
             $win=New-Object PSObject -Property @{DeviceID='C:'}
             $r=$null
             if($script:recoveryLetter){
@@ -162,12 +173,17 @@ try{
     Run-Case 'alternate_winre' ''
     Run-Case 'missing_payload' 'CapturePE.wim missing'
     Run-Case 'missing_winre' 'Winre.wim not found'
-    Run-Case 'missing_dvd' 'Prepared Windows 7 DVD'
+    Run-Case 'missing_usb' 'prepared Windows 7 USB'
+    Run-Case 'fixed_usb' ''
+    Run-Case 'duplicate_media' 'Exactly one prepared Windows 7 USB'
     Run-Case 'small_wim' 'unexpectedly small'
     Run-Case 'wrong_os' 'Requires Windows 7 SP1'
     Run-Case 'missing_disk' 'Disk 0 not found'
     Run-Case 'usb_disk' 'USB device'
-    Run-Case 'multiple_disks' 'exactly one physical disk'
+    Run-Case 'multiple_disks' 'exactly two physical disks'
+    Run-Case 'missing_second_disk' 'exactly two physical disks'
+    Run-Case 'second_internal' 'Disk 1 is not the expected USB'
+    Run-Case 'wrong_media_disk' 'not uniquely linked to USB Disk 1'
     Run-Case 'bad_layout' 'Expected 4 pre-created'
     Run-Case 'unaligned' 'not aligned'
     Run-Case 'wrong_size' 'not the pre-created 32 GiB'

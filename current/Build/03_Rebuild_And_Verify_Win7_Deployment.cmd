@@ -204,8 +204,8 @@ try{
     Write-Host 'PASS: CLEAN REBUILD AND FILE VERIFICATION COMPLETE.' -ForegroundColor Green
     Write-Host ('Staging: '+$stage)
     Write-Host ('Logs: '+$logDir)
-    Write-Host 'Next: open the original Windows 7 SP1 x64 ISO in UltraISO, merge the staging contents, save a NEW ISO and test UEFI / capture / recovery in a disposable VM.'
-    Write-Host 'Actual boot, DVD capacity, original ISO and full recovery are NOT verified.'
+    Write-Host 'Next: create a Windows 7 x64 UEFI FAT32 USB from the original ISO, then merge the staging contents into its root. Validate EFI boot and file sizes; see USB guide.'
+    Write-Host 'Actual USB boot, original ISO and full recovery are NOT verified.'
     exit 0
 }catch{
     Write-Host ('FAIL: '+$_.Exception.Message) -ForegroundColor Red

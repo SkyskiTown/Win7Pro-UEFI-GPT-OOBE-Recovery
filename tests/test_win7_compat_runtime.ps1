@@ -37,12 +37,15 @@ try{
     $uefi='Callback_BootEnvironmentDetect: Detected boot environment: UEFI'
     $bios='Callback_BootEnvironmentDetect: Detected boot environment: BIOS'
     $one='  Disk 0    Online    128 GB    0 B'
-    Check 'UEFI single disk accepted' {Gate $uefi $one 0}
+    $two=$one+[Environment]::NewLine+'  Disk 1    Online    64 GB    0 B'
+    Check 'UEFI internal plus USB candidate accepted' {Gate $uefi $two 0}
+    Check 'UEFI single disk refused' {Gate $uefi $one 17}
     Check 'BIOS refused' {Gate $bios $one 17}
     Check 'ambiguous firmware refused' {Gate ($uefi+[Environment]::NewLine+$bios) $one 17}
     Check 'missing firmware log refused' {Gate 'MISSING' $one 17}
     Check 'missing UEFI evidence refused' {Gate 'unrelated log' $one 17}
-    Check 'two disks refused' {Gate $uefi ($one+[Environment]::NewLine+'  Disk 1    Online    128 GB    0 B') 17}
+    Check 'three disks refused' {Gate $uefi ($two+[Environment]::NewLine+'  Disk 2    Online    128 GB    0 B') 17}
+    Check 'wrong disk pair refused' {Gate $uefi ($two.Replace('Disk 1','Disk 2')) 17}
     Check 'nonzero disk refused' {Gate $uefi ($one.Replace('Disk 0','Disk 1')) 17}
     Check 'no disk refused' {Gate $uefi 'Disk ###  Status  Size' 17}
     # Parse and execute only the original read-only PowerShell functions.

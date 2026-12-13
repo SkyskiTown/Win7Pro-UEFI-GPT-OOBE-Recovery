@@ -20,3 +20,6 @@
 7. 系统运行后是否有驱动、时钟或启动项兼容问题。
 
 **未通过实机全流程之前，不应直接在唯一存放重要数据的硬盘使用。** 保留原版部署包于 archive/deployment-packages 供回滚。
+
+## USB candidate
+Only unsplit install.wim below FAT32 file size limit; UEFI USB + internal Disk 0 / USB Disk 1 required. USB detection in genuine WinPE 3.1 and Windows 7 WMI has not yet been hardware-verified. Old DVD documentation and archives are historical. Never bypass disk identity guards.
